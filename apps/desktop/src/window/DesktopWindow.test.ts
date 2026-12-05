@@ -614,6 +614,7 @@ describe("DesktopWindow", () => {
           yield* Ref.set(mainWindow, Option.none());
           yield* desktopWindow.dispatchMenuAction("new-thread");
           assert.equal(yield* Ref.get(createCount), 3);
+          assert.equal(fakeWindow.openDevTools.mock.calls.length, 0);
         }).pipe(Effect.provide(layer));
       }),
   );
