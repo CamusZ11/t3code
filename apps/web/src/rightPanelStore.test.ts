@@ -1012,6 +1012,51 @@ describe("rightPanelStore", () => {
     );
   });
 
+  it.each(["notes.md", "NOTES.MD", "notes.mdx", "notes.markdown", "notes.mdown", "notes.mkd"])(
+    "maximizes %s when opened and reopened after restoring the panel",
+    (path) => {
+      const store = useRightPanelStore.getState();
+      const panel = () =>
+        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+      store.openFile(refA, "src/index.ts");
+      expect(panel().maximized).toBeUndefined();
+      store.openFile(refA, path, 12);
+      expect(panel().maximized).toBe(true);
+      expect(
+        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refB).maximized,
+      ).toBeUndefined();
+      store.setMaximized(refA, false);
+      expect(panel().maximized).toBeUndefined();
+      store.openFile(refA, path);
+      expect(panel().maximized).toBe(true);
+    },
+  );
+
+  it("maximizes Markdown attachments while preserving the restore control", () => {
+    const store = useRightPanelStore.getState();
+    store.openAttachment(refA, {
+      type: "file",
+      id: "notes",
+      name: "notes.md",
+      mimeType: "text/markdown",
+      sizeBytes: 42,
+    });
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).maximized,
+    ).toBe(true);
+    store.setMaximized(refA, false);
+    store.openAttachment(refA, {
+      type: "file",
+      id: "report",
+      name: "report.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 42,
+    });
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).maximized,
+    ).toBeUndefined();
+  });
+
   it("replaces the standalone explorer with peer file surfaces", () => {
     useRightPanelStore.getState().open(refA, "files");
     useRightPanelStore.getState().openFile(refA, "src/index.ts");
@@ -1021,6 +1066,7 @@ describe("rightPanelStore", () => {
     expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
       isOpen: true,
       activeSurfaceId: "file:README.md",
+      maximized: true,
       surfaces: [
         {
           id: "file:src/index.ts",
@@ -1174,6 +1220,7 @@ describe("rightPanelStore", () => {
       isOpen: true,
       activeSurfaceId: "device",
       surfaces: [{ id: "device", kind: "device" }],
+      maximized: true,
     });
 
     useRightPanelStore.getState().openFile(refB, "conductor.json");
@@ -1201,6 +1248,7 @@ describe("rightPanelStore", () => {
     expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
       isOpen: true,
       activeSurfaceId: "attachment:thread-A-attachment-pdf",
+      maximized: true,
       surfaces: [
         {
           id: "attachment:thread-A-attachment-pdf",

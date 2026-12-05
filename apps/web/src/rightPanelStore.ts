@@ -20,6 +20,7 @@ import {
 } from "./linkedThreadSurface";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
+import { isMarkdownPreviewFile } from "./components/files/filePreviewMode";
 
 const RIGHT_PANEL_KINDS = [
   "diff",
@@ -1177,6 +1178,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             );
             return {
               ...current,
+              ...(isMarkdownPreviewFile(relativePath) ? { maximized: true as const } : {}),
               isOpen: true,
               activeSurfaceId: surface.id,
               surfaces: existing
@@ -1220,7 +1222,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               (surface) => surface.kind !== "files",
             );
             return upsertSurface(
-              { ...current, surfaces: withoutStandaloneExplorer },
+              {
+                ...current,
+                ...(isMarkdownPreviewFile(attachment.name) ? { maximized: true as const } : {}),
+                surfaces: withoutStandaloneExplorer,
+              },
               attachmentSurface(attachment),
             );
           }),
