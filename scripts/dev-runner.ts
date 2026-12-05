@@ -759,6 +759,7 @@ interface DevRunnerCliInput {
   readonly share: boolean;
   readonly seed?: boolean | undefined;
   readonly built: boolean;
+  readonly reuseBuild?: boolean;
   readonly memoryLimitGb?: number | undefined;
   readonly runArgs: ReadonlyArray<string>;
 }
@@ -949,6 +950,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   });
 
   const args = [...(built ? BUILT_DEV_ARGS : MODE_ARGS[input.mode]), ...input.runArgs];
+  if (input.mode === "dev:desktop" && input.reuseBuild) args.splice(1, 0, "--ignore-depends-on");
   const spawnCommand = yield* resolveSpawnCommand("vp", args, { env });
   const processContext = {
     mode: input.mode,
@@ -1018,6 +1020,12 @@ const devRunnerCli = Command.make("dev-runner", {
   ),
   browser: Flag.Boolean("browser").pipe(
     Flag.withDescription("Open a browser automatically (disabled by default for web dev)."),
+    Flag.withDefault(false),
+  ),
+  reuseBuild: Flag.Boolean("reuse-build").pipe(
+    Flag.withDescription(
+      "Reuse existing server/client bundles for desktop dev; keep UI hot reload.",
+    ),
     Flag.withDefault(false),
   ),
   autoBootstrapProjectFromCwd: Flag.Boolean("auto-bootstrap-project-from-cwd").pipe(

@@ -680,6 +680,35 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       });
     });
 
+    it.effect.each([false, true])("reuses desktop builds only when requested (%s)", (reuseBuild) =>
+      Effect.gen(function* () {
+        let args: ReadonlyArray<string> = [];
+        const spawner = Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make((command) => {
+            args = (command as unknown as { args: ReadonlyArray<string> }).args;
+            return Effect.succeed(mockProcess(0));
+          }),
+        );
+        yield* runDevRunnerWithInput({
+          ...devServerInput,
+          mode: "dev:desktop",
+          reuseBuild,
+          runArgs: [],
+        }).pipe(
+          Effect.provide(Layer.mergeAll(emptyConfigLayer, netServiceLayer, spawner)),
+          Effect.provideService(HostProcess.Platform, "linux"),
+        );
+        assert.deepStrictEqual(args, [
+          "run",
+          ...(reuseBuild ? ["--ignore-depends-on"] : []),
+          "--filter=@t3tools/desktop",
+          "--filter=@t3tools/web",
+          "dev",
+        ]);
+      }),
+    );
+
     // A shared origin means a remote browser, where unbundled dev's
     // per-module waterfall pays a tailnet round trip per import level. The
     // runner defaults bundled dev on for the spawned stack, but only
