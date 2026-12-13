@@ -74,7 +74,7 @@ test(
     await picker.tap();
     await screen.getByPlaceholder("Search models...").fill("Multi turn");
     await browser.keyboard.down("Shift");
-    await screen.getByRole("option", /^Multi turn/).tap();
+    await screen.getByRole("option", /^Multi turn\s*,\s*Replay \(dev\)/).tap();
     await browser.keyboard.up("Shift");
     await browser.keyboard.press("Escape");
 

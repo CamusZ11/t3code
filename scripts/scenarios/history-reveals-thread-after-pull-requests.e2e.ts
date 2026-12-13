@@ -21,7 +21,10 @@ test(
     await screen.getByRole("button", "Back", { exact: true }).waitFor();
 
     await screen.getByRole("combobox", "Projects", { exact: true }).click();
-    await screen.getByRole("option", "other-project", { exact: true }).click();
+    await screen
+      .getByRole("option", /^other-project\b/)
+      .getByText("other-project", { exact: true })
+      .click();
     await screen.getByRole("combobox", "Projects: other-project").waitFor();
     await threadRow.waitFor({ state: "hidden" });
 
