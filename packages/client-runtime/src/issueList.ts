@@ -121,10 +121,12 @@ export function applyIssueContinuations(
       current?.list === page.list &&
       current.answer !== page.answer &&
       current.rereading === null &&
+      Object.keys(page.depth).length === 0 &&
+      Object.keys(current.depth).length === 0 &&
       !("failure" in result)
     ) {
-      // A refresh replaced the first page before "Load more" answered: keep the page under the
-      // first page it continued, so `holdIssuePages` reads as deep again under the new one.
+      // Keep the first continuation while it is reread under a refreshed first page.
+      // Once a deeper list has refreshed, an old cursor must not bring removed rows back.
       updated ??= new Map(pages);
       updated.set(environmentId, continueIssuePage(page, result, cursors));
     }
