@@ -98,6 +98,7 @@ test(
     // Opens the probe's terminal; the drawer toggle can race the terminal list and start a shell.
     await screen.getByRole("button", "1 terminal process running. Open terminal").tap();
     const input = screen.getByLabel("Terminal input");
+    const isMac = await browser.evaluate(() => navigator.platform.toLowerCase().includes("mac"));
     const terminalText = async () => {
       await browser.evaluate(() => {
         delete document.body.dataset.terminalCopy;
@@ -111,8 +112,8 @@ test(
         return null;
       });
       await input.focus();
-      await browser.keyboard.press("Control+Shift+A");
-      await browser.keyboard.press("Control+Shift+C");
+      await browser.keyboard.press(isMac ? "Meta+a" : "Control+Shift+A");
+      await browser.keyboard.press(isMac ? "Meta+c" : "Control+Shift+C");
       return browser.evaluate(() => document.body.dataset.terminalCopy ?? "");
     };
     await expect.poll(terminalText).toContain("Press b to run the build");

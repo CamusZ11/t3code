@@ -2,11 +2,13 @@
 import { ThreadId } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 
 import { T3_HOME } from "../e2e.config.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
-type Observed = { attached: string[]; closedEvents: number };
+type Observed = { removedTerminals: string[] };
 
 test(
   "A panel terminal closed by another client while it loads leaves the panel",
@@ -21,37 +23,38 @@ test(
     });
     const threadId = ThreadId.make(thread.threadId);
 
-    await browser.addInitScript(() => {
+    await browser.addInitScript((targetThreadId) => {
       const observed = window as unknown as Observed;
-      observed.attached = [];
-      observed.closedEvents = 0;
+      observed.removedTerminals = [];
       const sockets = new WeakSet<WebSocket>();
       const send = WebSocket.prototype.send;
       WebSocket.prototype.send = function (data) {
-        const attach =
-          typeof data === "string"
-            ? /"terminal\.attach".*?"terminalId":"([^"]+)"/.exec(data)
-            : null;
-        if (attach) observed.attached.push(attach[1]!);
         if (!sockets.has(this)) {
           sockets.add(this);
           this.addEventListener("message", (event) => {
-            if (typeof event.data === "string" && event.data.includes('"type":"closed"')) {
-              observed.closedEvents += 1;
+            if (typeof event.data !== "string") return;
+            for (const frame of [JSON.parse(event.data)].flat()) {
+              if (frame?._tag !== "Chunk") continue;
+              for (const value of [frame.values].flat()) {
+                if (value?.type === "remove" && value.threadId === targetThreadId) {
+                  observed.removedTerminals.push(value.terminalId);
+                }
+              }
             }
           });
         }
         return send.call(this, data);
       };
-    });
+    }, threadId);
     // The app loads the renderer once at startup; hold only the fetch the panel terminal makes.
     let holdRenderer = false;
-    let releaseRenderer = () => {};
-    const rendererHeld = new Promise<void>((resolve) => {
-      releaseRenderer = resolve;
-    });
+    let rendererRequested = false;
+    const rendererHeld = Promise.withResolvers<void>();
     await browser.route(/ghostty-vt[^/?]*\.wasm(?!\?url)/, async (route) => {
-      if (holdRenderer) await rendererHeld;
+      if (holdRenderer) {
+        rendererRequested = true;
+        await rendererHeld.promise;
+      }
       await route.continue();
     });
 
@@ -59,25 +62,39 @@ test(
     const togglePanel = screen.getByRole("button", "Toggle right panel");
     await togglePanel.waitFor();
     holdRenderer = true;
-    await togglePanel.tap();
-    await screen.getByRole("button", /^Terminal/).tap();
     const tab = screen.getByRole("button", "Close Terminal 1", { exact: true });
-    await tab.waitFor();
-    await expect
-      .poll(() => browser.evaluate(() => (window as unknown as Observed).attached[0] ?? ""))
-      .not.toBe("");
-    const terminalId = await browser.evaluate(() => (window as unknown as Observed).attached[0]!);
-
-    await runPromise(
-      Effect.gen(function* () {
-        const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
-        yield* client["terminal.close"]({ threadId, terminalId, deleteHistory: true });
-      }).pipe(Effect.scoped),
-    );
-    await expect
-      .poll(() => browser.evaluate(() => (window as unknown as Observed).closedEvents))
-      .toBeGreaterThan(0);
-    releaseRenderer();
+    try {
+      await togglePanel.tap();
+      await screen.getByRole("button", /^Terminal/).tap();
+      await tab.waitFor();
+      await expect.poll(() => rendererRequested).toBe(true);
+      const terminalId = await runPromise(
+        Effect.gen(function* () {
+          const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
+          const terminal = yield* client.subscribeTerminalMetadata({}).pipe(
+            Stream.flatMap((event) =>
+              Stream.fromIterable(
+                event.type === "snapshot"
+                  ? event.terminals
+                  : event.type === "upsert"
+                    ? [event.terminal]
+                    : [],
+              ),
+            ),
+            Stream.filter((terminal) => terminal.threadId === threadId),
+            Stream.runHead,
+          );
+          const { terminalId } = Option.getOrThrow(terminal);
+          yield* client["terminal.close"]({ threadId, terminalId, deleteHistory: true });
+          return terminalId;
+        }).pipe(Effect.scoped),
+      );
+      await expect
+        .poll(() => browser.evaluate(() => (window as unknown as Observed).removedTerminals))
+        .toContain(terminalId);
+    } finally {
+      rendererHeld.resolve();
+    }
 
     await app.screenshot("after-close-while-loading");
     await expect(tab).toBeHidden();

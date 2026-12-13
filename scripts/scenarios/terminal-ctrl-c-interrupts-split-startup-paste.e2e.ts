@@ -101,6 +101,7 @@ test(
     await browser.keyboard.press("Control+c");
 
     // The canvas has no DOM text: select all and read what the terminal's copy hands over.
+    const isMac = await browser.evaluate(() => navigator.platform.toLowerCase().includes("mac"));
     const terminalText = async () => {
       await browser.evaluate(() => {
         delete document.body.dataset.terminalCopy;
@@ -114,8 +115,8 @@ test(
         return null;
       });
       await terminal.focus();
-      await browser.keyboard.press("Control+Shift+A");
-      await browser.keyboard.press("Control+Shift+C");
+      await browser.keyboard.press(isMac ? "Meta+a" : "Control+Shift+A");
+      await browser.keyboard.press(isMac ? "Meta+c" : "Control+Shift+C");
       return browser.evaluate(() => document.body.dataset.terminalCopy ?? "");
     };
 

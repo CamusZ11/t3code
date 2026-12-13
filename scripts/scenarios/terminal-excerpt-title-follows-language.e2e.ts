@@ -19,7 +19,8 @@ test(
     await input.waitFor();
     await input.focus();
     await browser.keyboard.type("printf 'first\\nsecond\\n'\n");
-    await browser.keyboard.press("Control+Shift+A");
+    const isMac = await browser.evaluate(() => navigator.platform.toLowerCase().includes("mac"));
+    await browser.keyboard.press(isMac ? "Meta+a" : "Control+Shift+A");
     await browser.locator("canvas.cursor-text").secondaryTap();
     await screen.getByText("チャットに追加", { exact: true }).tap();
 
