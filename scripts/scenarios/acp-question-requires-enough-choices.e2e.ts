@@ -79,6 +79,18 @@ test(
         });
       }).pipe(Effect.scoped),
     );
+    await using _choiceAgent = {
+      [Symbol.asyncDispose]: () =>
+        runPromise(
+          Effect.gen(function* () {
+            const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
+            yield* client["server.updateSettings"]({
+              patch: {},
+              providerInstanceMutation: { operation: "remove", instanceId },
+            });
+          }).pipe(Effect.scoped),
+        ),
+    };
     const { cli } = makeState(T3_HOME);
     const started = await runPromise(
       cli(
