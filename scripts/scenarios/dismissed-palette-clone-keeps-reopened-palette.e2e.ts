@@ -58,15 +58,15 @@ test(
             (event: Event) => {
               const { data } = event as MessageEvent;
               const wire = typeof data === "string" ? [JSON.parse(data)].flat() : [];
-              if (
-                wire.some(
-                  (message) =>
-                    message?._tag === "Exit" &&
-                    message.exit?._tag === "Success" &&
-                    String(message.requestId) === starts.get(this),
-                )
-              ) {
-                document.documentElement.dataset.scenarioCloneReply = "ready";
+              const cloneReply = wire.find(
+                (message) =>
+                  message?._tag === "Exit" &&
+                  message.exit?._tag === "Success" &&
+                  String(message.requestId) === starts.get(this),
+              );
+              if (cloneReply) {
+                document.documentElement.dataset.scenarioCloneProjectId =
+                  cloneReply.exit.value.projectId;
                 document.addEventListener(
                   "release-palette-clone-start",
                   () => listener.call(this, event),
@@ -103,7 +103,9 @@ test(
       await screen.getByRole("button", "Continue (Enter)").tap();
       await palette.getByRole("combobox").fill(`${project}-copy`);
       await palette.getByRole("button", /^(?:Create & )?Clone \(/).tap();
-      await browser.locator("html[data-scenario-clone-reply=ready]").waitFor();
+      const clone = browser.locator("html[data-scenario-clone-project-id]");
+      await clone.waitFor();
+      t3.trackProject((await clone.getAttribute("data-scenario-clone-project-id"))!);
       await browser.keyboard.press("Escape");
       await palette.waitFor({ state: "hidden" });
       await browser.keyboard.press("ControlOrMeta+k");
