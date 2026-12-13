@@ -47,6 +47,8 @@ test(
       await screen.getByRole("textbox", "Name").fill("Held recurring task");
       await screen.getByRole("combobox", "Destination").tap();
       await screen.getByRole("option", "One thread, continuing the conversation").tap();
+      await screen.getByRole("combobox", "Project", { exact: true }).tap();
+      await screen.getByRole("option", "scheduled-hold", { exact: true }).tap();
       await screen.getByRole("combobox", "Destination thread").tap();
       await screen.getByRole("option", "Waiting scheduled thread").tap();
       await screen.getByRole("textbox", "Prompt").fill("Scheduled check prompt");
