@@ -222,6 +222,63 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       }),
     );
 
+    it.effect("rejects a specific non-loopback --host for browser dev modes", () => {
+      const spawnerLayer = Layer.succeed(
+        ChildProcessSpawner.ChildProcessSpawner,
+        ChildProcessSpawner.make(() => Effect.succeed(mockProcess(0))),
+      );
+
+      return Effect.gen(function* () {
+        const error = yield* runDevRunnerWithInput({
+          ...devServerInput,
+          mode: "dev",
+          port: undefined,
+          host: "192.168.1.10",
+        }).pipe(
+          Effect.provide(Layer.mergeAll(emptyConfigLayer, netServiceLayer, spawnerLayer)),
+          Effect.provideService(HostProcess.Platform, "linux"),
+          Effect.flip,
+        );
+
+        if (error._tag !== "DevRunnerHostNotProxiableError") {
+          assert.fail(`Unexpected error: ${error._tag}`);
+        }
+        assert.equal(error.mode, "dev");
+        assert.equal(error.host, "192.168.1.10");
+        assert.include(error.message, "0.0.0.0");
+        assert.include(error.message, "--share");
+      });
+    });
+
+    it.effect.each([false, true])("reuses desktop builds only when requested (%s)", (reuseBuild) =>
+      Effect.gen(function* () {
+        let args: ReadonlyArray<string> = [];
+        const spawner = Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make((command) => {
+            args = (command as unknown as { args: ReadonlyArray<string> }).args;
+            return Effect.succeed(mockProcess(0));
+          }),
+        );
+        yield* runDevRunnerWithInput({
+          ...devServerInput,
+          mode: "dev:desktop",
+          reuseBuild,
+          runArgs: [],
+        }).pipe(
+          Effect.provide(Layer.mergeAll(emptyConfigLayer, netServiceLayer, spawner)),
+          Effect.provideService(HostProcess.Platform, "linux"),
+        );
+        assert.deepStrictEqual(args, [
+          "run",
+          ...(reuseBuild ? ["--ignore-depends-on"] : []),
+          "--filter=@t3tools/desktop",
+          "--filter=@t3tools/web",
+          "dev",
+        ]);
+      }),
+    );
+
     // A shared origin means a remote browser, where unbundled dev's
     // per-module waterfall pays a tailnet round trip per import level. The
     // runner defaults bundled dev on for the spawned stack, but only

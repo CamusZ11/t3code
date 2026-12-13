@@ -14,6 +14,7 @@ export * from "./desktopBrowser.ts";
 export * from "./desktopAppActivation.ts";
 export * from "./remoteAccess.ts";
 export * from "./ipc.ts";
+export * from "./flowCalendar.ts";
 export * from "./terminal.ts";
 export * from "./provider.ts";
 export * from "./providerInstance.ts";
@@ -81,4 +82,6 @@ export * from "./secretReference.ts";
 export * from "./settingsSecretValue.ts";
 export * from "./clientRpcPermissions.ts";
 
+export * from "./skillManager.ts";
+export * from "./infraCredentials.ts";
 export * from "./readAloud.ts";

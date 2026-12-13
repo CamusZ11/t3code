@@ -52,18 +52,17 @@ test(
     await t3.open(first);
     await expandMessage();
     await openFile("long.md");
-    await screen.getByRole("button", "Show rendered markdown").tap();
     await expect.poll(reading).toBe("Long section 0");
     await scrollBy(3000);
     await expect.poll(reading).toMatch(/^Long section [1-9]/);
     const firstLong = await reading();
 
-    await openFile("other.md");
+    await screen.getByRole("treeitem", "other.md").tap();
     await expect.poll(reading).toBe("Other section 0");
     await scrollBy(1600);
     await expect.poll(reading).toMatch(/^Other section [1-9]/);
 
-    await openFile("long.md");
+    await screen.getByRole("treeitem", "long.md").tap();
     await app.screenshot("first-thread-long-reopened");
     await expect.poll(reading).toBe(firstLong);
 

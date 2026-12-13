@@ -1,3 +1,7 @@
+import { installInfraCredentials } from "./methods/infraCredentials.ts";
+import { installSkillManager } from "./methods/skillManager.ts";
+import { installFlowCalendar } from "./methods/flowCalendar.ts";
+import { installConnectOAuth } from "./methods/connectOAuth.ts";
 import { startFileDrag } from "./methods/fileDrag.ts";
 import * as Effect from "effect/Effect";
 
@@ -118,6 +122,10 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(chooseCustomFrontend);
   yield* ipc.handle(getDatabaseMigrationProgress);
   yield* installRelayTelemetryEnabled();
+  yield* installConnectOAuth();
+  yield* installFlowCalendar();
+  yield* installSkillManager();
+  yield* installInfraCredentials();
   yield* ipc.handleSync(getSystemLocale);
   yield* ipc.handleSync(getPreferredSystemLanguages);
   yield* ipc.handleSync(getPrimaryPasteEnabled);

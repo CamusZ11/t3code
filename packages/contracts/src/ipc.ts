@@ -1123,7 +1123,22 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const DesktopConnectOAuthAccountSchema = Schema.Struct({
+  accountId: Schema.NonEmptyString,
+  displayName: Schema.String,
+});
+export type DesktopConnectOAuthAccount = typeof DesktopConnectOAuthAccountSchema.Type;
+
 export interface DesktopBridge {
+  readonly infraCredentials?: import("./infraCredentials.ts").InfraCredentialsBridge;
+  readonly flowCalendar?: import("./flowCalendar.ts").FlowCalendarBridge;
+  readonly skillManager?: import("./skillManager.ts").SkillManagerBridge;
+  readonly connectOAuth?: {
+    getAccount: () => Promise<DesktopConnectOAuthAccount | null>;
+    signIn: () => Promise<DesktopConnectOAuthAccount>;
+    readAccessToken: (accountId: string) => Promise<string | null>;
+    signOut: () => Promise<void>;
+  };
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
   chooseCustomFrontend?: () => Promise<void>;

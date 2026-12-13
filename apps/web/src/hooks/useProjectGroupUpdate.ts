@@ -1,5 +1,9 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { AuthOrchestrationOperateScope, type ProjectIconOverride } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type ProjectCenterPatch,
+  type ProjectIconOverride,
+} from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
   mapAtomCommandResult,
@@ -20,6 +24,7 @@ import { readEnvironmentScope, useEnvironmentsWithScope } from "../state/session
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 
 export type ProjectGroupUpdate = Partial<{
+  center: ProjectCenterPatch;
   title: string;
   faviconPath: string | null;
   projectIcon: ProjectIconOverride | null;

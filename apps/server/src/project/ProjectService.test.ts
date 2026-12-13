@@ -41,6 +41,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "./ProjectFaviconResolver.ts";
+import { projectMutationOperation } from "./ProjectMutation.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
 
@@ -406,6 +407,69 @@ it.layer(layerTest)("ProjectService", (it) => {
         changes.map((change) => change.event_type),
         ["project.created", "project.meta-updated", "project.meta-updated", "project.deleted"],
       );
+    }),
+  );
+
+  it.effect("merges concurrent project center patches and returns them in project shells", () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectService.ProjectService;
+      const projectId = ProjectId.make("project-center");
+      const mutate = (mutation: Parameters<typeof projectMutationOperation>[1]) =>
+        projectMutationOperation(projects, mutation);
+      const created = yield* mutate({
+        type: "project.create",
+        commandId: CommandId.make("project-center-create"),
+        projectId,
+        title: "Project center",
+        workspaceRoot: "/work/project-center",
+        center: { status: "planned", tags: ["operations"], nextStep: "", members: [] },
+      });
+      assert.deepStrictEqual(created.center, {
+        status: "planned",
+        tags: ["operations"],
+        nextStep: "",
+        members: [],
+      });
+      yield* Effect.all(
+        [
+          mutate({
+            type: "project.update",
+            commandId: CommandId.make("project-center-status"),
+            projectId,
+            center: { status: "active" },
+          }),
+          mutate({
+            type: "project.update",
+            commandId: CommandId.make("project-center-details"),
+            projectId,
+            center: {
+              tags: ["finance"],
+              nextStep: "Review the report",
+              members: ["host-a:project-center", "host-b:checkout"],
+            },
+          }),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const active = Option.getOrThrow(yield* projects.getShell(projectId));
+      assert.deepStrictEqual(active.center, {
+        status: "active",
+        tags: ["finance"],
+        nextStep: "Review the report",
+        members: ["host-a:project-center", "host-b:checkout"],
+      });
+      const cleared = yield* mutate({
+        type: "project.update",
+        commandId: CommandId.make("project-center-clear"),
+        projectId,
+        center: { tags: [], nextStep: "", members: [] },
+      });
+      assert.deepStrictEqual(cleared.center, {
+        status: "active",
+        tags: [],
+        nextStep: "",
+        members: [],
+      });
     }),
   );
 

@@ -4,7 +4,7 @@ import {
   isReasoningControl,
   selectableProviderOptionChoices,
 } from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor, RuntimeMode } from "@t3tools/contracts";
+import type { ModelSelection, ProviderOptionDescriptor, RuntimeMode } from "@t3tools/contracts";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -26,6 +26,7 @@ import type { ComposerControlSize } from "./ComposerControl";
 import { ComposerPermissionsSection, type RuntimeModeOption } from "./ComposerFooterControls";
 import { composerFloatingLayerProps, focusCheckedPermission } from "./composerEventScope";
 import { EffortGlyph, FastBolt, resolveEffortGlyph } from "./EffortGlyph";
+import { PinModelPresetButton } from "./ComposerModelPresets";
 import { DockedPickerContext } from "./ProviderModelPicker";
 import {
   getTraitsSectionVisibility,
@@ -273,7 +274,10 @@ function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
   next.scrollIntoView({ block: "nearest" });
 }
 
-function EffortLevels(props: { traits: TraitsSelectionInput }) {
+function EffortLevels(props: {
+  traits: TraitsSelectionInput;
+  onEffortPicked?: () => void;
+}) {
   const traits = useTraitsSelection(props.traits);
   const { effort, others } = columnControls(traits.selectDescriptors, traits.booleanDescriptors);
   if (traits.modelIsUnavailable) {
@@ -297,7 +301,14 @@ function EffortLevels(props: { traits: TraitsSelectionInput }) {
     effort?.descriptor.id === traits.primarySelectDescriptor?.id && traits.ultrathinkInBodyText;
   return (
     <>
-      {effort ? <EffortRows control={effort} traits={traits} locked={locked} /> : null}
+      {effort ? (
+        <EffortRows
+          control={effort}
+          traits={traits}
+          locked={locked}
+          {...(props.onEffortPicked ? { onPicked: props.onEffortPicked } : {})}
+        />
+      ) : null}
       {others.length > 0 ? (
         <div
           className={cn("flex flex-col gap-0.5", effort && "mt-1 border-t border-border/70 pt-1")}
@@ -327,7 +338,12 @@ function EffortLevels(props: { traits: TraitsSelectionInput }) {
 
 type TraitsSelection = ReturnType<typeof useTraitsSelection>;
 
-function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; locked: boolean }) {
+function EffortRows(props: {
+  control: ColumnControl;
+  traits: TraitsSelection;
+  locked: boolean;
+  onPicked?: () => void;
+}) {
   const gt = useGT();
   const messages = useMessages();
   const { control, traits } = props;
@@ -343,7 +359,10 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
             }
             selected={(control.descriptor.currentValue === true) === value}
             tabStop={(control.descriptor.currentValue === true) === value}
-            onPick={() => traits.changeBoolean(descriptor.id, value)}
+            onPick={() => {
+              traits.changeBoolean(descriptor.id, value);
+              props.onPicked?.();
+            }}
           />
         ))}
       </div>
@@ -370,7 +389,10 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
           description={option.description}
           isDefault={option.isDefault}
           disabled={locked}
-          onPick={() => traits.changeSelect(control.descriptor, option.id)}
+          onPick={() => {
+            traits.changeSelect(control.descriptor, option.id);
+            props.onPicked?.();
+          }}
         />
       ))}
     </div>
@@ -578,7 +600,14 @@ export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | nul
         // Capture, so Up and Down on an option row move rows instead of opening its menu.
         onKeyDownCapture={moveBetweenRows}
       >
-        {props.traits ? <EffortLevels traits={props.traits} /> : <NoEffortRow />}
+        {props.traits ? (
+          <EffortLevels
+            traits={props.traits}
+            {...(picker.closePicker ? { onEffortPicked: picker.closePicker } : {})}
+          />
+        ) : (
+          <NoEffortRow />
+        )}
       </div>
     </>
   );
@@ -622,6 +651,7 @@ function SpeedSegment(props: {
 
 function SpeedControl(props: { traits: TraitsSelectionInput }) {
   const gt = useGT();
+  const picker = use(DockedPickerContext);
   const traits = useTraitsSelection(props.traits);
   const { speedSelect, fastToggle } = splitSpeed(
     traits.selectDescriptors,
@@ -641,7 +671,10 @@ function SpeedControl(props: { traits: TraitsSelectionInput }) {
               checked={option.id === traits.selectValue(speedSelect)}
               label={option.label}
               description={option.description}
-              onPick={() => traits.changeSelect(speedSelect, option.id)}
+              onPick={() => {
+                traits.changeSelect(speedSelect, option.id);
+                picker.closeIfHoverOpened?.();
+              }}
             />
           ))
         : fastToggle
@@ -655,7 +688,10 @@ function SpeedControl(props: { traits: TraitsSelectionInput }) {
                     ? gt({ context: "response speed" })`Fast`
                     : gt({ context: "response speed" })`Standard`
                 }
-                onPick={() => traits.changeBoolean(fastToggle.id, value)}
+                onPick={() => {
+                  traits.changeBoolean(fastToggle.id, value);
+                  picker.closeIfHoverOpened?.();
+                }}
               />
             ))
           : null}
@@ -664,6 +700,7 @@ function SpeedControl(props: { traits: TraitsSelectionInput }) {
 }
 
 function UltracodeControl(props: { traits: TraitsSelectionInput }) {
+  const picker = use(DockedPickerContext);
   const traits = useTraitsSelection(props.traits);
   const { ultracodeToggle } = splitSpeed(traits.selectDescriptors, traits.booleanDescriptors);
   if (traits.modelIsUnavailable || !ultracodeToggle) return null;
@@ -675,7 +712,10 @@ function UltracodeControl(props: { traits: TraitsSelectionInput }) {
         aria-pressed={on}
         data-checked={on || undefined}
         className={FOOTER_SEGMENT}
-        onClick={() => traits.changeBoolean(ultracodeToggle.id, !on)}
+        onClick={() => {
+          traits.changeBoolean(ultracodeToggle.id, !on);
+          picker.closeIfHoverOpened?.();
+        }}
       >
         <WorkflowIcon aria-hidden="true" className="size-3" />
         {ultracodeToggle.label}
@@ -755,6 +795,7 @@ function PermissionsMenu(props: {
 /** The model picker's footer: speed stays one click away, permissions sit one menu deeper. */
 export function ComposerPickerFooter(props: {
   traits: TraitsSelectionInput | null;
+  seedPresets?: ReadonlyArray<ModelSelection>;
   runtimeMode: RuntimeMode;
   runtimeModeOptions: ReadonlyArray<RuntimeModeOption>;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
@@ -763,6 +804,12 @@ export function ComposerPickerFooter(props: {
     <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-muted/40 px-3 py-2">
       {props.traits ? <SpeedControl traits={props.traits} /> : null}
       {props.traits ? <UltracodeControl traits={props.traits} /> : null}
+      {props.traits ? (
+        <PinModelPresetButton
+          traits={props.traits}
+          {...(props.seedPresets !== undefined ? { seedPresets: props.seedPresets } : {})}
+        />
+      ) : null}
       <PermissionsMenu
         runtimeMode={props.runtimeMode}
         options={props.runtimeModeOptions}

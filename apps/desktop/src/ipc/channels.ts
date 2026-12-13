@@ -1,3 +1,6 @@
+export const INFRA_CREDENTIALS_CHANNEL = "desktop:infra-credentials";
+export const SKILL_MANAGER_CHANNEL = "desktop:skill-manager";
+export const FLOW_CALENDAR_CHANNEL = "desktop:flow-calendar";
 export const PICK_FOLDER_CHANNEL = "desktop:pick-folder";
 export const TO_LOCAL_BACKEND_PATH_CHANNEL = "desktop:to-local-backend-path";
 export const SET_NOTIFICATION_BADGE_CHANNEL = "desktop:set-notification-badge";
@@ -39,6 +42,10 @@ export const CLI_COMMAND_UNINSTALL_CHANNEL = "desktop:cli-command-uninstall";
 export const CLI_COMMAND_ADD_TO_PATH_CHANNEL = "desktop:cli-command-add-to-path";
 export const GET_APP_BRANDING_CHANNEL = "desktop:get-app-branding";
 export const GET_DATABASE_MIGRATION_PROGRESS_CHANNEL = "desktop:get-database-migration-progress";
+export const GET_CONNECT_OAUTH_ACCOUNT_CHANNEL = "desktop:get-connect-oauth-account";
+export const SIGN_IN_CONNECT_OAUTH_CHANNEL = "desktop:sign-in-connect-oauth";
+export const READ_CONNECT_OAUTH_TOKEN_CHANNEL = "desktop:read-connect-oauth-token";
+export const SIGN_OUT_CONNECT_OAUTH_CHANNEL = "desktop:sign-out-connect-oauth";
 export const GET_RELAY_TELEMETRY_ENABLED_CHANNEL = "desktop:get-relay-telemetry-enabled";
 export const GET_SYSTEM_LOCALE_CHANNEL = "desktop:get-system-locale";
 export const GET_PREFERRED_SYSTEM_LANGUAGES_CHANNEL = "desktop:get-preferred-system-languages";

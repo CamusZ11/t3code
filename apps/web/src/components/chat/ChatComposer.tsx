@@ -41,6 +41,7 @@ import type {
   ModelSelection,
   ProjectId,
   PreviewAnnotationPayload,
+  ProviderOptionSelection,
   ThreadContextRecord,
   EnvironmentContextRecord,
   ResolvedKeybindingsConfig,
@@ -360,6 +361,7 @@ import {
 } from "./preparingComposerImages";
 import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
+import { ComposerModelPresetBar, useComposerModelPresets } from "./ComposerModelPresets";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
@@ -597,7 +599,10 @@ export interface ChatComposerProps {
   onProviderModelSelect: (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: {
+      focusComposer?: boolean;
+      modelOptions?: ReadonlyArray<ProviderOptionSelection>;
+    },
   ) => void;
   onOpenProviderSetup: (instanceId: ProviderInstanceId) => void;
   getModelDisabledReason: (instanceId: ProviderInstanceId, model: string) => string | null;
@@ -1276,6 +1281,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ),
     );
   }
+  const composerPresets = useComposerModelPresets({
+    environmentId,
+    instanceEntries: providerInstanceEntries,
+    modelOptionsByInstance,
+    activeSelection: selectedModelSelection,
+    getModelDisabledReason,
+  });
 
   const selectedModelForPickerWithCustomFallback = (() => {
     const currentOptions = modelOptionsByInstance.get(selectedInstanceId) ?? [];
@@ -3205,6 +3217,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         modelPickerOpen={isComposerModelPickerOpen}
         onModelPickerOpenChange={setIsComposerModelPickerOpen}
         modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
+        presetSeedSelections={composerPresets.seedPresets}
         getModelDisabledReason={getModelDisabledReason}
       />
     </RuntimeModeLimitsTargetContext>
@@ -4909,6 +4922,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
               >
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {!showProviderUnavailable ? (
+                  <ComposerModelPresetBar
+                    presets={composerPresets}
+                    disabled={providerCatalogPending || isSendBusy}
+                    onApplyPreset={(selection) => {
+                      if (routeKind === "draft" && supportsMultipleModels && multipleModelSelections !== null) {
+                        handleMultipleModelSelectionsChangeStable(null);
+                      }
+                      onProviderModelSelect(selection.instanceId, selection.model, {
+                        modelOptions: selection.options ?? [],
+                      });
+                    }}
+                  />
+                ) : null}
                 <div
                   data-chat-composer-actions="right"
                   data-chat-composer-transition-actions="true"

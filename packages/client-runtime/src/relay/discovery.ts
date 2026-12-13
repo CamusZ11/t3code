@@ -284,7 +284,7 @@ export const make = Effect.fn("RelayEnvironmentDiscovery.make")(function* () {
       for (const environment of environments) {
         next.set(environment.environmentId, {
           environment,
-          availability: "checking",
+          availability: session.discoveryOnly ? "error" : "checking",
           status: Option.none(),
           error: Option.none(),
         });
@@ -295,14 +295,13 @@ export const make = Effect.fn("RelayEnvironmentDiscovery.make")(function* () {
         listed: true,
       }));
 
-      yield* Effect.forEach(
-        environments,
-        (environment) => refreshStatus(generation, clerkToken, environment),
-        {
-          concurrency: "unbounded",
-          discard: true,
-        },
-      );
+      if (!session.discoveryOnly) {
+        yield* Effect.forEach(
+          environments,
+          (environment) => refreshStatus(generation, clerkToken, environment),
+          { concurrency: "unbounded", discard: true },
+        );
+      }
       if ((yield* Ref.get(accountGeneration)) !== generation) {
         return;
       }

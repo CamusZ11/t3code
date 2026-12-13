@@ -49,7 +49,11 @@ import {
   useServerConfigs,
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
-import { useEnvironmentIdentities } from "../state/environments";
+import {
+  useConnectedEnvironmentIds,
+  useEnvironmentIdentities,
+  usePrimaryEnvironmentId,
+} from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -157,6 +161,177 @@ describe("sidebar header new thread", () => {
       expect(openCommandPalette).not.toHaveBeenCalled();
       expect(startThread).toHaveBeenCalledExactlyOnceWith(currentProjectRef);
     }
+  });
+});
+
+it("groups the project filter by machine and selects just that checkout with the keyboard", async () => {
+  using stack = new DisposableStack();
+  const scopeStore = useUiStateStore.getState();
+  stack.defer(() => scopeStore.setSidebarProjectScopeKeys(scopeStore.sidebarProjectScopeKeys));
+  scopeStore.setSidebarProjectScopeKeys([]);
+  const remoteId = EnvironmentId.make("remote");
+  const repositoryIdentity = {
+    canonicalKey: "github.com/acme/demo",
+    locator: {
+      source: "git-remote" as const,
+      remoteName: "origin",
+      remoteUrl: "https://github.com/acme/demo.git",
+    },
+    displayName: "acme/demo",
+  };
+  const local = { ...project("Demo"), repositoryIdentity };
+  const remote = { ...local, environmentId: remoteId };
+  vi.mocked(usePrimaryEnvironmentId).mockReturnValue(local.environmentId);
+  vi.mocked(useConnectedEnvironmentIds).mockReturnValue([local.environmentId, remoteId]);
+  vi.mocked(useEnvironmentIdentities).mockReturnValue([
+    { environmentId: remoteId, label: "Remote workstation" },
+    { environmentId: local.environmentId, label: "Local Mac" },
+  ]);
+  stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
+  vi.mocked(useProjects).mockReturnValue([local, remote]);
+  vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    makeThreadFixture({ ...threadShell(local.id, 0), title: "Local work" }),
+    makeThreadFixture({
+      ...threadShell(remote.id, 1),
+      title: "Remote work",
+      environmentId: remoteId,
+    }),
+  ]);
+
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  await screen.getByRole("combobox", { name: "Projects", exact: true }).click();
+  const list = page.getByRole("listbox");
+  const localOption = list.getByRole("group", { name: "Local Mac" }).getByRole("option");
+  const remoteOption = list.getByRole("group", { name: "Remote workstation" }).getByRole("option");
+  await expect.element(localOption).toBeVisible();
+  await expect.element(remoteOption).toBeVisible();
+  expect(
+    list
+      .getByRole("option")
+      .all()
+      .map((option) => option.element().textContent?.trim()),
+  ).toEqual([
+    "Add project",
+    "All projects",
+    localOption.element().textContent?.trim(),
+    remoteOption.element().textContent?.trim(),
+  ]);
+  expect(localOption.element().textContent).toBe(remoteOption.element().textContent);
+  await userEvent.keyboard("{End}{Enter}");
+  await expect.element(screen.getByText("Remote work", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Local work", { exact: true })).not.toBeInTheDocument();
+
+  await screen.getByRole("combobox", { name: /^Projects:/ }).click();
+  const search = page.getByRole("combobox", { name: "Search projects" });
+  await search.fill("unknown repository");
+  await expect.element(page.getByText("No matching projects.")).toBeVisible();
+  await expect.element(list.getByRole("group")).not.toBeInTheDocument();
+  await search.fill("");
+  await list.getByRole("option", { name: "All projects" }).click();
+  await expect.element(screen.getByText("Local work", { exact: true })).toBeVisible();
+});
+
+it("opens a project tool before the first thread exists", async () => {
+  using stack = new DisposableStack();
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+  const demo = project("Shiplator");
+  vi.mocked(usePrimaryEnvironmentId).mockReturnValue(demo.environmentId);
+  vi.mocked(useConnectedEnvironmentIds).mockReturnValue([demo.environmentId]);
+  vi.mocked(useProjects).mockReturnValue([demo, project("Power BI"), project("FlowContext")]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([]);
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  await expect.element(screen.getByRole("button", { name: "Skill center" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Edit instructions in Shiplator" }))
+    .toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Manage skills in Shiplator" }));
+  await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/skills"));
+  expect(screen.router?.state.location.search).toMatchObject({
+    projectId: demo.id,
+    environmentId: demo.environmentId,
+  });
+});
+
+// regression: #41549 a grouped project's folder New thread went to the primary copy
+describe("sidebar project folder new thread", () => {
+  it("starts in the copy of the viewed thread, as the new-thread shortcut does", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    const primary = EnvironmentId.make("local");
+    const dev1 = EnvironmentId.make("dev1");
+    const repositoryIdentity = {
+      canonicalKey: "github.com/acme/demo-repo",
+      locator: {
+        source: "git-remote" as const,
+        remoteName: "origin",
+        remoteUrl: "https://github.com/acme/demo-repo.git",
+      },
+      displayName: "acme/demo-repo",
+    };
+    const primaryCopy = { ...project("demo-primary"), repositoryIdentity };
+    const dev1Copy = {
+      ...project("demo-dev1"),
+      environmentId: dev1,
+      repositoryIdentity,
+    };
+    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(primary);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([primary, dev1]);
+    vi.mocked(useProjects).mockReturnValue([primaryCopy, dev1Copy]);
+    const dev1Thread = makeThreadFixture({
+      environmentId: dev1,
+      id: ThreadId.make("dev1-thread"),
+      projectId: dev1Copy.id,
+      title: "dev1 work",
+    });
+    vi.mocked(useQuietThreadShells).mockReturnValue([dev1Thread]);
+    const threadRef = scopeThreadRef(dev1, dev1Thread.id);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    const dev1ProjectRef = scopeProjectRef(dev1, dev1Copy.id);
+    const startThread = vi.fn().mockResolvedValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: dev1Thread,
+      defaultProjectRef: dev1ProjectRef,
+      defaultProjectFallbackReady: true,
+      handleNewThread: startThread,
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const instructions = screen.getByRole("button", {
+      name: "Edit instructions in acme/demo-repo",
+    });
+    await expect.element(instructions).toBeVisible();
+    await userEvent.click(instructions);
+    const locations = page.getByRole("dialog");
+    await expect.element(locations.getByText("/projects/demo-dev1")).toBeVisible();
+    await expect.element(locations.getByText("/projects/demo-primary")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "New thread in acme/demo-repo" }));
+
+    expect(startThread).toHaveBeenCalledExactlyOnceWith(dev1ProjectRef);
   });
 });
 

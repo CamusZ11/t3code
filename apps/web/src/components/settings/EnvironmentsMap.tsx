@@ -1,3 +1,4 @@
+import { isDevDesktopAuthAvailable } from "~/cloud/devDesktopAuth";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   type ConnectionRouteKind,
@@ -1215,6 +1216,7 @@ function connectAvailabilityText(
   availability: Extract<FleetNode, { kind: "connect" }>["availability"],
   gt: GT,
 ): string {
+  if (isDevDesktopAuthAvailable()) return gt`Pairing required`;
   switch (availability) {
     case "online":
       return gt`Relay online`;

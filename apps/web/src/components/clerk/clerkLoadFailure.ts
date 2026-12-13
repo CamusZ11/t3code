@@ -1,7 +1,11 @@
 import { useClerk } from "@clerk/react";
 
+import { isDevDesktopAuthAvailable, useDevDesktopAuth } from "../../cloud/devDesktopAuth";
+
 export function useClerkLoadFailed() {
-  return useClerk().status === "error";
+  const clerk = useClerk();
+  const desktop = useDevDesktopAuth();
+  return isDevDesktopAuthAvailable() ? desktop.restoreFailed : clerk.status === "error";
 }
 
 export function retryClerkLoad() {

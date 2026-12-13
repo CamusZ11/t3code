@@ -26,7 +26,7 @@ test(
 
     await screen.getByRole("button", /^Agent See/).tap();
     await screen.getByRole("link", /^sources\.md/).tap();
-    await screen.getByRole("button", "Show rendered markdown").tap();
+    await t3.openMarkdownPreview("sources.md");
     await screen.getByText("Background paragraph.", { exact: false }).waitFor();
     await app.screenshot("reference-definition-in-blockquote");
     expect(await screen.getByRole("link", "Release notes", { exact: true }).count()).toBe(1);

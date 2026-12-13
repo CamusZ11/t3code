@@ -18,6 +18,7 @@ import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import {
   hostRightPanel,
   selectActiveRightPanelSurface,
+  selectThreadRightPanelState,
   useRightPanelStore,
 } from "~/rightPanelStore";
 import {
@@ -155,7 +156,35 @@ describe("openPreviewSession", () => {
 });
 
 describe("openUrlInPreview from a link", () => {
-  it.each(["link"] as const)(
+  it.each(["index.html", "INDEX.HTML", "index.htm", "INDEX.HTM", "report.pdf"])(
+    "maximizes successful HTML browser previews for %s and allows restoring",
+    async (filePath) => {
+      vi.spyOn(previewRuntime, "isPreviewAvailableFor").mockReturnValue(true);
+      const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
+      const open = () =>
+        openFileInPreview({
+          threadRef,
+          filePath,
+          workspaceRoot: "/repo",
+          httpBaseUrl: "http://localhost:3000",
+          createAssetUrl: async () =>
+            AsyncResult.success({ relativeUrl: "/assets/document", expiresAt: 0 }),
+          openPreview,
+        });
+      const panel = () =>
+        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
+      const expectedMaximized = filePath === "report.pdf" ? undefined : true;
+
+      await open();
+      expect(panel().maximized).toBe(expectedMaximized);
+      useRightPanelStore.getState().setMaximized(threadRef, false);
+      expect(panel().maximized).toBeUndefined();
+      await open();
+      expect(panel().maximized).toBe(expectedMaximized);
+    },
+  );
+
+  it.each(["link", "file"] as const)(
     "opens a side chat's %s in the parent's browser panel after the pane unmounts",
     async (entryPoint) => {
       const sideChatRef = { ...threadRef, threadId: "side-chat" as ScopedThreadRef["threadId"] };

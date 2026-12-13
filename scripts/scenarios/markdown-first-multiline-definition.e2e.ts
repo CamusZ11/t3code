@@ -21,7 +21,7 @@ test(
 
     await screen.getByRole("button", /^Agent See/).tap();
     await screen.getByRole("link", /^release\.md/).tap();
-    await screen.getByRole("button", "Show rendered markdown").tap();
+    await t3.openMarkdownPreview("release.md");
     const link = screen.getByRole("link", "Release notes");
     await link.waitFor();
     await app.screenshot("first-reference");

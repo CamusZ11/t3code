@@ -239,16 +239,21 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         }),
     );
 
-    it.effect("does not read server state files", () =>
+    it.effect("does not read or expose metadata for private state files", () =>
       Effect.gen(function* () {
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
         const config = yield* ServerConfig.ServerConfig;
         const path = yield* Path.Path;
         const cwd = yield* makeTempDir;
+        const infraKey = ".t3/personal-ai-infra/.secret.key";
+        const skill = ".t3/personal-ai-infra/skills/example/SKILL.md";
+        yield* writeTextFile(cwd, infraKey, "fixture\n");
+        yield* writeTextFile(cwd, skill, "# Skill\n");
         yield* writeTextFile(config.secretsDir, "example.bin", "example\n");
         yield* writeTextFile(config.stateDir, "statev2.sqlite", "example\n");
 
         for (const input of [
+          { cwd, relativePath: infraKey },
           { cwd, relativePath: path.join(config.secretsDir, "example.bin") },
           { cwd: config.stateDir, relativePath: "statev2.sqlite" },
         ]) {
@@ -257,12 +262,16 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         }
         const metadata = yield* workspaceFileSystem.getMetadata({
           paths: [
+            path.join(cwd, infraKey),
             path.join(config.secretsDir, "example.bin"),
             path.join(config.stateDir, "statev2.sqlite"),
             config.stateDir,
           ],
         });
-        expect(metadata.entries).toEqual([null, null, { kind: "directory" }]);
+        expect(metadata.entries).toEqual([null, null, null, { kind: "directory" }]);
+        expect((yield* workspaceFileSystem.readFile({ cwd, relativePath: skill })).contents).toBe(
+          "# Skill\n",
+        );
       }),
     );
 
@@ -488,6 +497,25 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
           ),
         ),
       ),
+    );
+
+    it.effect("rejects writes into the private Infra directory", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const relativePath = ".t3/personal-ai-infra/bin/cli";
+        yield* writeTextFile(cwd, relativePath, "original\n");
+
+        for (const destination of [relativePath, ".t3/personal-ai-infra/bin/new"]) {
+          const error = yield* workspaceFileSystem
+            .writeFile({ cwd, relativePath: destination, contents: "replacement\n" })
+            .pipe(Effect.flip);
+          expect(error).toBeInstanceOf(WorkspaceFileSystem.WorkspaceFilePathEscapeError);
+        }
+        expect(yield* fileSystem.readFileString(path.join(cwd, relativePath))).toBe("original\n");
+      }),
     );
 
     it.effect("rejects writes outside the workspace root", () =>

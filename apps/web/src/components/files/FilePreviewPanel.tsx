@@ -58,7 +58,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
+import { FolderTree, Globe2, PencilIcon, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
   lazy,
@@ -203,7 +203,7 @@ const MermaidFilePreview = lazy(() =>
 );
 
 const FILE_EXPLORER_STORAGE_KEY = "t3code.fileExplorerOpen";
-const RENDER_MARKDOWN_STORAGE_KEY = "t3code.renderMarkdown";
+const MarkdownFileEditor = lazy(() => import("./MarkdownFileEditor"));
 const RENDER_BROWSER_FILE_STORAGE_KEY = "t3code.renderBrowserFile";
 const RENDER_TABLE_STORAGE_KEY = "t3code.renderTable";
 type FilePostRender = <LAnnotation>(
@@ -1596,11 +1596,9 @@ function FilePreviewPanelContent({
     explorerOpen,
     attachmentOpen: attachment !== undefined,
   });
-  const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useLocalStorage(
-    RENDER_MARKDOWN_STORAGE_KEY,
-    false,
-    Schema.Boolean,
-  );
+  const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useState(true);
+  const [previewRequest, setPreviewRequest] = useState<string | null>(null);
+  if (previewRequest !== null && previewRequest !== relativePath) setPreviewRequest(null);
   const [renderBrowserFilePreferred, setRenderBrowserFilePreferred] = useLocalStorage(
     RENDER_BROWSER_FILE_STORAGE_KEY,
     true,
@@ -1629,7 +1627,16 @@ function FilePreviewPanelContent({
     revealLine === null ||
     (handledReveal?.path === relativePath && handledReveal.requestId === revealRequestId);
   const markdownRenderable = isMarkdown && (file.data?.byteLength ?? 0) <= FULL_TEXT_MAX_BYTES;
-  const renderMarkdown = markdownRenderable && renderMarkdownPreferred && revealHandled;
+  const writableMarkdown =
+    markdownRenderable &&
+    !isHostFile &&
+    canWriteFiles &&
+    !file.data?.truncated &&
+    !file.data?.readOnly &&
+    file.error === null;
+  const renderMarkdown =
+    markdownRenderable && revealHandled && (writableMarkdown || renderMarkdownPreferred);
+  const editMarkdown = renderMarkdown && writableMarkdown && previewRequest !== relativePath;
   const renderMermaid = isMermaid && renderMermaidPreferred && revealHandled;
   const renderBrowserFile = isPdf || (isHtml && renderBrowserFilePreferred && revealHandled);
   const renderTable = tableDelimiter !== null && renderTablePreferred && revealHandled;
@@ -1939,7 +1946,18 @@ function FilePreviewPanelContent({
               <WrapTextIcon className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
-          {canToggleRendered && renderedMode ? (
+          {writableMarkdown && !editMarkdown && relativePath ? (
+            <FileSurfaceAction
+              label={gt`Edit ${{ name: "Markdown" }}`}
+              onPress={() => {
+                setPreviewRequest(null);
+                setHandledReveal({ path: relativePath, requestId: revealRequestId });
+                requestWorkspaceFocus({ area: "panel", selector: "[data-file-content-focus]" });
+              }}
+            >
+              <PencilIcon className="size-3.5" />
+            </FileSurfaceAction>
+          ) : !editMarkdown && canToggleRendered && renderedMode ? (
             <FileSurfaceAction
               label={renderedToggleLabel(renderedMode, rendered, m)}
               pressed={rendered}
@@ -2182,6 +2200,22 @@ function FilePreviewPanelContent({
               <Suspense fallback={<FileSurfaceLoading />}>
                 <MermaidFilePreview text={file.data.contents} />
               </Suspense>
+            ) : editMarkdown ? (
+              <Suspense fallback={<FileSurfaceLoading />}>
+                <MarkdownFileEditor
+                  key={positionKey}
+                  environmentId={environmentId}
+                  cwd={cwd}
+                  relativePath={relativePath}
+                  threadRef={threadRef}
+                  contents={file.data.contents}
+                  workspaceMutationId={withRefreshRevision(
+                    workspaceMutationId,
+                    fileRefreshRevision,
+                  )}
+                  onPendingChange={onPendingChange}
+                />
+              </Suspense>
             ) : isMarkdown && renderMarkdown ? (
               <RenderedMarkdownSurface
                 key={relativePath}
@@ -2262,6 +2296,7 @@ function FilePreviewPanelContent({
                 selectedPathRevealId={revealRequestId}
                 onOpenFile={onOpenFile}
                 onOpenFilePreview={(path) => {
+                  setPreviewRequest(path);
                   setRenderMarkdownPreferred(true);
                   onOpenFile(path);
                 }}

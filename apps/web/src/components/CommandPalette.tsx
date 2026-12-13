@@ -73,6 +73,7 @@ import {
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
+  FolderKanbanIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
@@ -1991,6 +1992,17 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:project-center",
+    searchTerms: ["projects", "project center", "tags", "devices"],
+    title: gt`Open project center`,
+    icon: <FolderKanbanIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/project-center" });
+    },
+  });
 
   actionItems.push({
     kind: "action",

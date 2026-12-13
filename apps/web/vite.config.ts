@@ -442,6 +442,11 @@ export default defineConfig(({ command, mode }) => {
         "@pierre/diffs/react",
         "@pierre/diffs/worker/worker.js",
         "@t3tools/client-runtime > @zip.js/zip.js/index-native.cjs",
+        "@tiptap/extension-image",
+        "@tiptap/extension-table",
+        "@tiptap/markdown",
+        "@tiptap/react/menus",
+        "marked",
         "effect/Array",
         "effect/Order",
         "react-dom/client",
@@ -488,6 +493,18 @@ export default defineConfig(({ command, mode }) => {
       port,
       strictPort: true,
       allowedHosts,
+      fs: {
+        deny: [
+          ".env",
+          ".env.*",
+          "*.{crt,pem,key,p12,pfx,cer,der}",
+          ".npmrc",
+          ".yarnrc.yml",
+          "**/.git/**",
+          "**/.t3/personal-ai-infra/**",
+          "**/.skills-manager/**",
+        ],
+      },
       // Warm the module graph before first request to avoid serial import transforms over tailnet.
       // Bundled dev ignores this; warmBundledDevPlugin handles it there.
       warmup: {

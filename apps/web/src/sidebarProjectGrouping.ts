@@ -74,6 +74,103 @@ export interface SidebarProjectPickerEntry {
   isPreferred: boolean;
 }
 
+export interface SidebarProjectScope {
+  readonly key: string;
+  readonly group: SidebarProjectSnapshot;
+  readonly project: SidebarProjectGroupMember;
+}
+
+const ENVIRONMENT_PROJECT_SCOPE_PREFIX = "\0environment:";
+
+export function sidebarProjectScopeKey(projectKey: string, environmentId: EnvironmentId): string {
+  return `${ENVIRONMENT_PROJECT_SCOPE_PREFIX}${environmentId}:${projectKey}`;
+}
+
+export function buildSidebarProjectScopes(groups: readonly SidebarProjectSnapshot[]) {
+  return pickableProjectGroups(groups).flatMap((group): SidebarProjectScope[] => {
+    const byEnvironment = new Map<EnvironmentId, SidebarProjectGroupMember[]>();
+    for (const member of group.memberProjects.filter(isPickableProjectMember)) {
+      const members = byEnvironment.get(member.environmentId);
+      if (members) members.push(member);
+      else byEnvironment.set(member.environmentId, [member]);
+    }
+    return Array.from(byEnvironment, ([environmentId, members]) => ({
+      key: sidebarProjectScopeKey(group.projectKey, environmentId),
+      group,
+      project: selectGroupDefaultProject(members)!,
+    }));
+  });
+}
+
+export function resolveSidebarProjectScopeSelection(input: {
+  readonly groups: readonly SidebarProjectSnapshot[];
+  readonly scopes: readonly SidebarProjectScope[];
+  readonly keys: readonly string[];
+  readonly settings?: ProjectGroupingSettings;
+  readonly canClearMissingScope?: boolean;
+}) {
+  const scopeKeys = new Set(input.scopes.map((scope) => scope.key));
+  const resolvedKeys = new Set<string>();
+  const unresolvedKeys: string[] = [];
+  for (const key of input.keys) {
+    if (scopeKeys.has(key)) {
+      resolvedKeys.add(key);
+      continue;
+    }
+    // During startup a scratch project can gain its canonical group key after its config loads.
+    const separator = key.startsWith(ENVIRONMENT_PROJECT_SCOPE_PREFIX)
+      ? key.indexOf(":", ENVIRONMENT_PROJECT_SCOPE_PREFIX.length)
+      : -1;
+    const environmentId =
+      separator === -1 ? null : key.slice(ENVIRONMENT_PROJECT_SCOPE_PREFIX.length, separator);
+    const groupKey = resolveSidebarProjectScopeKey({
+      ...input,
+      environmentId,
+      key: separator === -1 ? key : key.slice(separator + 1),
+      canClearMissingScope: true,
+    });
+    const matches = input.scopes.filter(
+      (scope) =>
+        scope.group.projectKey === groupKey &&
+        (environmentId === null || scope.project.environmentId === environmentId),
+    );
+    for (const scope of matches) resolvedKeys.add(scope.key);
+    if (matches.length === 0 && input.canClearMissingScope === false) unresolvedKeys.push(key);
+  }
+  return {
+    selected: input.scopes.filter((scope) => resolvedKeys.has(scope.key)),
+    unresolvedKeys,
+  };
+}
+
+export function selectSidebarProjectScopeGroups(
+  scopes: readonly SidebarProjectScope[],
+): SidebarProjectSnapshot[] {
+  const byGroup = new Map<SidebarProjectSnapshot, SidebarProjectScope[]>();
+  for (const scope of scopes) {
+    const groupScopes = byGroup.get(scope.group);
+    if (groupScopes) groupScopes.push(scope);
+    else byGroup.set(scope.group, [scope]);
+  }
+  return Array.from(byGroup, ([group, selected]) => {
+    const environments = new Set(selected.map((scope) => scope.project.environmentId));
+    const memberProjects = group.memberProjects.filter((project) =>
+      environments.has(project.environmentId),
+    );
+    if (memberProjects.length === group.memberProjects.length) return group;
+    const representative = environments.has(group.environmentId) ? group : selected[0]!.project;
+    return {
+      ...group,
+      ...representative,
+      memberProjects,
+      memberProjectRefs: group.memberProjectRefs.filter((ref) =>
+        environments.has(ref.environmentId),
+      ),
+      groupedProjectCount: memberProjects.length,
+    };
+  });
+}
+
 export function getSidebarProjectSettingsKey(
   group: SidebarProjectSnapshot,
   settings: ProjectGroupingSettings,
@@ -95,44 +192,47 @@ export function getSidebarProjectSettingsKey(
   );
 }
 
-function resolveSidebarProjectScopeKey(input: {
+export function resolveSidebarProjectScopeKey(input: {
   readonly groups: ReadonlyArray<SidebarProjectSnapshot>;
   readonly key: string | null;
+  readonly environmentId?: string | null;
   readonly settings?: ProjectGroupingSettings;
   readonly canClearMissingScope?: boolean;
 }): string | null {
   if (input.key === null) return null;
+  const environmentId = input.environmentId ?? null;
+  const inEnvironment = (project: Pick<SidebarProjectGroupMember, "environmentId">) =>
+    environmentId === null || project.environmentId === environmentId;
   const group =
-    input.groups.find((candidate) => candidate.projectKey === input.key) ??
+    input.groups.find(
+      (candidate) =>
+        candidate.projectKey === input.key && candidate.memberProjects.some(inEnvironment),
+    ) ??
     input.groups.find(
       (candidate) =>
         candidate.isScratch &&
-        resolveScratchProjectScopeKey(input.key, candidate.memberProjects, input.settings) ===
-          candidate.projectKey,
+        resolveScratchProjectScopeKey(
+          input.key,
+          candidate.memberProjects.filter(inEnvironment),
+          input.settings,
+        ) === candidate.projectKey,
     );
   return group?.projectKey ?? (input.canClearMissingScope ? null : input.key);
 }
 
-export function resolveSidebarProjectScopeKeys(input: {
-  readonly groups: ReadonlyArray<SidebarProjectSnapshot>;
-  readonly keys: ReadonlyArray<string>;
+export function resolveSidebarProjectScope(input: {
+  readonly groups: readonly SidebarProjectSnapshot[];
+  readonly scopes?: readonly SidebarProjectScope[];
+  readonly keys: readonly string[];
   readonly settings?: ProjectGroupingSettings;
   readonly canClearMissingScope?: boolean;
-}): string[] {
-  return [
-    ...new Set(input.keys.flatMap((key) => resolveSidebarProjectScopeKey({ ...input, key }) ?? [])),
-  ];
-}
-
-export function resolveSidebarProjectScope(
-  input: Parameters<typeof resolveSidebarProjectScopeKeys>[0],
-) {
-  const projectScopeKeys = resolveSidebarProjectScopeKeys(input).filter(
-    (key) => !input.groups.some((group) => group.projectKey === key && group.archived),
-  );
-  const projectGroups = pickableProjectGroups(input.groups).filter((group) =>
-    projectScopeKeys.includes(group.projectKey),
-  );
+}) {
+  const { selected, unresolvedKeys } = resolveSidebarProjectScopeSelection({
+    ...input,
+    scopes: input.scopes ?? buildSidebarProjectScopes(input.groups),
+  });
+  const projectScopeKeys = selected.map((scope) => scope.key);
+  const projectGroups = selectSidebarProjectScopeGroups(selected);
   const scopedProjectKeys =
     projectGroups.length === 0
       ? null
@@ -141,7 +241,12 @@ export function resolveSidebarProjectScope(
             group.memberProjectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`),
           ),
         );
-  return { projectScopeKeys, projectGroups, scopedProjectKeys };
+  return {
+    projectScopeKeys,
+    projectGroups,
+    scopedProjectKeys,
+    pendingProjectScopeKeys: unresolvedKeys,
+  };
 }
 
 export function buildPhysicalToLogicalProjectKeyMap(input: {

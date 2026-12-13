@@ -5,6 +5,7 @@ import {
   createRouter,
   Outlet,
   RouterProvider,
+  useMatches,
 } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -12,7 +13,10 @@ import { act, render } from "../../test/render";
 import { useShownThreadRouteTarget } from "./useShownThreadRouteTarget";
 
 function ShownThread() {
-  const { shownTarget } = useShownThreadRouteTarget();
+  const calendar = useMatches({
+    select: (matches) => matches.some((match) => match.pathname === "/flowcontext"),
+  });
+  const { shownTarget } = useShownThreadRouteTarget(calendar);
   const label =
     shownTarget === null
       ? "none"
@@ -45,6 +49,7 @@ function createAppRouter(initialPath: string) {
       threadRoute,
       settingsRoute.addChildren([settingsGeneralRoute]),
       usageRoute,
+      createRoute({ getParentRoute: () => rootRoute, path: "flowcontext" }),
       newRoute,
     ]),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
@@ -52,6 +57,16 @@ function createAppRouter(initialPath: string) {
 }
 
 describe("useShownThreadRouteTarget", () => {
+  it("retains the originating thread while viewing the inline week calendar", async () => {
+    const router = createAppRouter("/env-1/thread-a");
+    await router.load();
+    await using screen = await render(<RouterProvider router={router} />, { router: false });
+    await act(() => router.navigate({ to: "/flowcontext" }));
+    await expect.element(screen.getByRole("status")).toHaveTextContent("thread-a");
+    await act(() => router.navigate({ href: "/env-1/thread-b" }));
+    await expect.element(screen.getByRole("status")).toHaveTextContent("thread-b");
+  });
+
   it("keeps the thread that opened Settings or Usage shown until the user leaves for another page", async () => {
     const router = createAppRouter("/env-1/thread-a");
     await router.load();

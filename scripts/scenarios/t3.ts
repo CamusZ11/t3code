@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 // `test` for web scenarios: e2e's web test plus `t3`, which seeds state and opens the signed-in
 // app. `t3-mobile.ts` is the same for the iOS app.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -60,6 +61,7 @@ export interface T3Thread {
 }
 
 export interface T3 extends T3State {
+  readonly openMarkdownPreview: (path: string) => Promise<void>;
   /** Registers a project created through the UI for deletion during fixture teardown. */
   readonly trackProject: (id: string) => void;
   /**
@@ -343,11 +345,31 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
 });
 
 export const test = base.extend<{ t3: T3 }>({
-  t3: async ({ app, browser }, use) => {
+  t3: async ({ app, browser, screen }, use) => {
     const { state, cleanup, trackProject } = makeState(T3_HOME);
     await use({
       ...state,
       trackProject,
+      openMarkdownPreview: async (path) => {
+        await screen.getByRole("treeitem", path).waitFor();
+        await browser.evaluate((name) => {
+          for (const host of document.querySelectorAll("*")) {
+            const row = host.shadowRoot?.querySelector(`[data-item-path="${CSS.escape(name)}"]`);
+            if (!row) continue;
+            row.dispatchEvent(
+              new MouseEvent("contextmenu", {
+                bubbles: true,
+                cancelable: true,
+                composed: true,
+                button: 2,
+              }),
+            );
+            return null;
+          }
+          throw new Error("Missing file in explorer: " + name);
+        }, path);
+        await screen.getByRole("menuitem", "Open preview").tap();
+      },
       open: async (target = "/") => {
         const baseUrl = app.baseUrl ?? "";
         await browser.setCookies(await runPromise(signIn(baseUrl)));

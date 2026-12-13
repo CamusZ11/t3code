@@ -8,6 +8,7 @@ export type ThreadActionMenuId =
   | "find"
   | "popout"
   | "new-thread-on-branch"
+  | "filter-by-project"
   | "turn-into-project"
   | "project-settings"
   | "pin"
@@ -153,6 +154,7 @@ export type SidebarThreadMenuState = Omit<
   "canFind" | "autoSettleEnabled" | "groups" | "supports"
 > & {
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
+  readonly projectFilter?: { readonly label: string; readonly isActive: boolean } | null;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
 };
@@ -169,6 +171,7 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "popout",
     "new-thread-on-branch",
     "project-settings",
+    "filter-by-project",
     "mark-unread",
     "share-guest",
     "copy",
@@ -416,6 +419,16 @@ export function buildSidebarThreadMenuItems(
       : []),
   ];
   const organize: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...(state.projectFilter
+      ? [
+          {
+            id: "filter-by-project" as const,
+            label: state.projectFilter.isActive
+              ? resolve(msg("Show all projects"))
+              : resolve(msg`Filter by ${{ project: state.projectFilter.label }}`),
+          },
+        ]
+      : []),
     ...(state.grouped !== undefined
       ? [
           {

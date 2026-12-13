@@ -3,6 +3,8 @@ import {
   type EventId,
   MAX_SCRIPT_ID_LENGTH,
   type ModelSelection,
+  type ProjectCenterMetadata,
+  type ProjectCenterPatch,
   type ProjectIconOverride,
   ProjectId,
   type ProjectScript,
@@ -27,6 +29,7 @@ export interface ProjectCreateCommand {
   readonly defaultModelSelection?: ModelSelection | null;
   readonly scripts?: ReadonlyArray<ProjectScript>;
   readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
+  readonly center?: ProjectCenterMetadata;
 }
 
 export interface ProjectMetaUpdateCommand {
@@ -44,6 +47,7 @@ export interface ProjectMetaUpdateCommand {
   readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
   readonly pinned?: boolean;
   readonly archived?: boolean;
+  readonly center?: ProjectCenterPatch;
 }
 
 export interface ProjectDeleteCommand {
@@ -110,6 +114,12 @@ export interface ProjectCommandState {
 
 const monogramSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const isScriptRunCommand = Schema.is(SCRIPT_RUN_COMMAND_PATTERN);
+const emptyCenter: ProjectCenterMetadata = {
+  status: "planned",
+  tags: [],
+  nextStep: "",
+  members: [],
+};
 
 /** Read state and commit the planned event under the project lock. */
 export function planProjectCommand(input: {
@@ -187,6 +197,7 @@ export function planProjectCommand(input: {
           ...(command.trackedFolders === undefined || command.trackedFolders.length === 0
             ? {}
             : { trackedFolders: command.trackedFolders }),
+          ...(command.center === undefined ? {} : { center: command.center }),
           createdAt: occurredAt,
           updatedAt: occurredAt,
         },
@@ -241,6 +252,9 @@ export function planProjectCommand(input: {
           ...(command.archived === undefined
             ? {}
             : { archivedAt: command.archived ? (project.archivedAt ?? occurredAt) : null }),
+          ...(command.center === undefined || Object.keys(command.center).length === 0
+            ? {}
+            : { center: { ...(project.center ?? emptyCenter), ...command.center } }),
           updatedAt: occurredAt,
         },
       });

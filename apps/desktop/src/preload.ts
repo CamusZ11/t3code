@@ -1,5 +1,6 @@
 import type {
   DesktopBridge,
+  InfraCredentialsBridge,
   DesktopPreviewAnnotationVoiceEvent,
   DesktopPreviewFindResultEvent,
   DesktopPreviewOpenLinkEvent,
@@ -11,6 +12,11 @@ import type {
 import { exposeClerkBridge } from "@clerk/electron/preload";
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 
+import {
+  desktopConnectOAuthConfig,
+  isDevelopmentConnectPage,
+} from "./app/desktopConnectOAuthConfig.ts";
+import { createCredentialActivation } from "./app/InfraCredentialsActivation.ts";
 import * as IpcChannels from "./ipc/channels.ts";
 import { mergeLegacyLocalStorage } from "./legacyLocalStorageMerge.ts";
 
@@ -108,7 +114,89 @@ function unwrapEnsureSshEnvironmentResult(result: unknown) {
 // Toggling this setting relaunches the app; cache per window to avoid repeated sync IPC.
 let cachedLocalEnvironmentEnabled: boolean | undefined;
 
+const credentialActivation = createCredentialActivation();
+const hasCredentials =
+  clientPlatform === "darwin" &&
+  window.top === window &&
+  isDevelopmentConnectPage(window.location?.href);
+if (hasCredentials) {
+  window.addEventListener(
+    "click",
+    (event) => {
+      if (window.location.href !== "t3code-dev://app/#/credentials") return;
+      const button =
+        event.target instanceof Element
+          ? event.target.closest<HTMLButtonElement>("button[data-credential-action]")
+          : null;
+      credentialActivation.capture(event, button?.dataset);
+    },
+    true,
+  );
+}
+
+const invokeCredentials = async (action: keyof InfraCredentialsBridge, input?: unknown) => {
+  if (window.location.href !== "t3code-dev://app/#/credentials" || window.top !== window) {
+    return { ok: false, error: "denied" };
+  }
+  if (
+    (action === "reveal" || action === "copy") &&
+    (!credentialActivation.consume(action, input) || !document.hasFocus() || document.hidden)
+  ) {
+    return { ok: false, error: "denied" };
+  }
+  try {
+    const result = await ipcRenderer.invoke(IpcChannels.INFRA_CREDENTIALS_CHANNEL, {
+      action,
+      input,
+    });
+    if (
+      window.location.href !== "t3code-dev://app/#/credentials" ||
+      (action === "reveal" && !document.hasFocus())
+    ) {
+      return { ok: false, error: "denied" };
+    }
+    return result;
+  } catch {
+    return { ok: false, error: "unavailable" };
+  }
+};
+
 contextBridge.exposeInMainWorld("desktopBridge", {
+  ...(hasCredentials
+    ? {
+        infraCredentials: {
+          list: () => invokeCredentials("list"),
+          detail: (input) => invokeCredentials("detail", input),
+          reveal: (input) => invokeCredentials("reveal", input),
+          copy: (input) => invokeCredentials("copy", input),
+          save: (input) => invokeCredentials("save", input),
+          remove: (input) => invokeCredentials("remove", input),
+        } satisfies InfraCredentialsBridge,
+      }
+    : {}),
+  ...(clientPlatform === "darwin" && isDevelopmentConnectPage(window.location?.href)
+    ? {
+        skillManager: (request: import("@t3tools/contracts").SkillManagerRequest) =>
+          ipcRenderer.invoke(IpcChannels.SKILL_MANAGER_CHANNEL, request),
+      }
+    : {}),
+  ...(clientPlatform === "darwin" && isDevelopmentConnectPage(window.location?.href)
+    ? {
+        flowCalendar: (request: import("@t3tools/contracts").FlowCalendarRequest) =>
+          ipcRenderer.invoke(IpcChannels.FLOW_CALENDAR_CHANNEL, request),
+      }
+    : {}),
+  ...(desktopConnectOAuthConfig && isDevelopmentConnectPage(window.location?.href)
+    ? {
+        connectOAuth: {
+          getAccount: () => ipcRenderer.invoke(IpcChannels.GET_CONNECT_OAUTH_ACCOUNT_CHANNEL),
+          signIn: () => ipcRenderer.invoke(IpcChannels.SIGN_IN_CONNECT_OAUTH_CHANNEL),
+          readAccessToken: (accountId: string) =>
+            ipcRenderer.invoke(IpcChannels.READ_CONNECT_OAUTH_TOKEN_CHANNEL, accountId),
+          signOut: () => ipcRenderer.invoke(IpcChannels.SIGN_OUT_CONNECT_OAUTH_CHANNEL),
+        },
+      }
+    : {}),
   connectConfig: __T3CODE_BUILD_CONNECT_CONFIG__,
   isCustomFrontend: () => ipcRenderer.sendSync(IpcChannels.IS_CUSTOM_FRONTEND_CHANNEL) === true,
   restoreBundledFrontend: () => ipcRenderer.invoke(IpcChannels.RESTORE_BUNDLED_FRONTEND_CHANNEL),

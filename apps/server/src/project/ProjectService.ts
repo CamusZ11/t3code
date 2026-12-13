@@ -4,6 +4,8 @@ import {
   PROJECT_TRACKED_FOLDERS_MAX,
   ProjectId,
   type Project,
+  type ProjectCenterMetadata,
+  type ProjectCenterPatch,
   type ProjectCreatePayload,
   type ProjectTrackedFolder,
   type ProjectUpdatePayload,
@@ -58,6 +60,7 @@ import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 export interface ProjectCreateInput extends ProjectCreatePayload {
   readonly commandId: CommandId;
   readonly projectId: ProjectId;
+  readonly center?: ProjectCenterMetadata;
 }
 
 export interface ProjectUpdateInput extends ProjectUpdatePayload {
@@ -67,6 +70,7 @@ export interface ProjectUpdateInput extends ProjectUpdatePayload {
   /** Added to, and removed by path from, the list the project has when the update commits. */
   readonly trackFolders?: ReadonlyArray<ProjectTrackedFolder> | undefined;
   readonly untrackFolders?: ReadonlyArray<string> | undefined;
+  readonly center?: ProjectCenterPatch;
 }
 
 export interface ProjectBootstrapInput extends ProjectCreateInput {}
@@ -243,6 +247,7 @@ export const make = Effect.gen(function* () {
     trackedFolders: row.trackedFolders,
     pinnedAt: row.pinnedAt,
     archivedAt: row.archivedAt,
+    ...(row.center == null ? {} : { center: row.center }),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     deletedAt: row.deletedAt,
@@ -663,6 +668,7 @@ export const make = Effect.gen(function* () {
             : { defaultModelSelection: input.defaultModelSelection }),
           ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
           trackedFolders,
+          ...(input.center === undefined ? {} : { center: input.center }),
         },
         undefined,
         saveProjectSettings(input.projectId, {
@@ -713,6 +719,7 @@ export const make = Effect.gen(function* () {
         ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
         ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
         ...(input.archived === undefined ? {} : { archived: input.archived }),
+        ...(input.center === undefined ? {} : { center: input.center }),
       } as const;
       // Checked against the row under the lock: an update that ran meanwhile may have moved the
       // project's folder or changed what it tracks.

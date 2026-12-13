@@ -538,17 +538,17 @@ describe("source file scroll", () => {
       expectedIncludedLine,
     }) => {
       using _settings = setup();
-      localStorage.setItem("t3code.renderMarkdown", "false");
+
       const style = document.createElement("style");
       style.textContent = appCss;
       document.head.append(style);
       using _style = { [Symbol.dispose]: () => style.remove() };
-      await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["markdown"] });
+      await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["text"] });
 
       const lines = Array.from({ length: 400 }, (_, index) => `line ${index + 1} markdown content`);
       const contents = `${lines.join("\n")}\n`;
       state.file = {
-        relativePath: "notes.md",
+        relativePath: "notes.txt",
         contents,
         byteLength: contents.length,
         truncated: false,
@@ -557,7 +557,7 @@ describe("source file scroll", () => {
       await using screen = await render(
         <div style={{ width: 560, height: 400, display: "flex", flexDirection: "column" }}>
           {/* Each case gets its own thread so it does not resume the previous case's scroll. */}
-          {filePreview("notes.md", null, null, { environmentId, threadId: ThreadId.make(label) })}
+          {filePreview("notes.txt", null, null, { environmentId, threadId: ThreadId.make(label) })}
         </div>,
       );
 
@@ -655,7 +655,90 @@ describe("source file scroll", () => {
   );
 });
 
-describe("rendered Markdown task saves", () => {
+function withAppCss() {
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  return { [Symbol.dispose]: () => style.remove() };
+}
+
+function sized(panel: ReactNode) {
+  return <div className="flex h-[420px] w-[640px] flex-col">{panel}</div>;
+}
+
+describe("Markdown file editing", () => {
+  it("edits the rendered document directly regardless of the old view setting", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    localStorage.setItem("t3code.renderMarkdown", '"split"');
+    const contents = "---\ntitle: Demo\n---\n\n## Notes\n\nKeep **this** text.\n";
+    await using screen = await render(sized(markdownPreview(false, contents)));
+    const editor = screen.getByRole("textbox", { name: "tasks.md" });
+    await expect.element(editor).toBeVisible();
+    expect(editor.element().querySelector("h2")?.textContent).toBe("Notes");
+    expect(editor.element().querySelector("strong")?.textContent).toBe("this");
+    expect(editor.element().textContent).not.toContain("title: Demo");
+    expect(screen.container.querySelector(".file-preview-virtualizer")).toBeNull();
+    await expect
+      .element(screen.getByRole("button", { name: /preview|markdown source/i }))
+      .not.toBeInTheDocument();
+    expect(state.writeFile).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("heading", { name: "Notes" }));
+    await userEvent.keyboard("{End}!");
+    await vi.waitFor(() =>
+      expect(state.optimistic?.contents).toBe(contents.replace("Notes", "Notes!")),
+    );
+  });
+
+  it("turns Markdown shortcuts into editable blocks as you type in an empty file", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    await using screen = await render(sized(markdownPreview(false, "")));
+    const editor = screen.getByRole("textbox", { name: "tasks.md" });
+    await userEvent.click(editor);
+    await userEvent.keyboard("## Notes{Enter}- First");
+    await expect.element(screen.getByRole("heading", { name: "Notes", level: 2 })).toBeVisible();
+    expect(editor.element().querySelector("li")?.textContent).toBe("First");
+    expect(state.optimistic?.contents).toBe("## Notes\n\n- First");
+  });
+
+  it("formats Markdown pasted into an empty paragraph and follows disk reloads", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    await using screen = await render(sized(markdownPreview(false, "")));
+    const editor = screen.getByRole("textbox", { name: "tasks.md" });
+    await userEvent.click(editor);
+    const clipboardData = new DataTransfer();
+    const contents = "## 计划\n\n- [ ] 检查**文档**";
+    clipboardData.setData("text/plain", contents);
+    await act(async () => {
+      editor
+        .element()
+        .dispatchEvent(
+          new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+        );
+    });
+    await expect.element(screen.getByRole("heading", { name: "计划" })).toBeVisible();
+    await expect.element(screen.getByRole("checkbox")).toBeVisible();
+    expect(editor.element().querySelector("strong")?.textContent).toBe("文档");
+    expect(state.optimistic?.contents).toBe(contents);
+    await screen.rerender(sized(markdownPreview(false, contents)));
+    expect(editor.element().querySelector("strong")?.textContent).toBe("文档");
+    await screen.rerender(sized(markdownPreview(false, "## Updated on disk")));
+    await expect.element(screen.getByRole("heading", { name: "Updated on disk" })).toBeVisible();
+    expect(editor.element().querySelector("strong")).toBeNull();
+  });
+
+  it("keeps read-only files out of the editor", async () => {
+    using _settings = setup();
+    const panel = markdownPreview(false, "## Notes");
+    state.file = { ...state.file!, readOnly: true };
+    await using screen = await render(sized(panel));
+    await expect.element(screen.getByRole("heading", { name: "Notes" })).toBeVisible();
+    await expect.element(screen.getByRole("textbox")).not.toBeInTheDocument();
+    expect(state.writeFile).not.toHaveBeenCalled();
+  });
+
   it("renders the whole file of a truncated read, read-only", async () => {
     using _settings = setup();
     state.assetUrl = {
@@ -685,7 +768,6 @@ describe("rendered Markdown task saves", () => {
   it("still toggles and saves tasks from a complete read", async () => {
     using _settings = setup();
     await using screen = await render(markdownPreview(false));
-    // The virtualized list mounts its pieces after measuring the viewport.
     await expect.element(screen.getByRole("checkbox")).toBeInTheDocument();
     using _timers = fakeTimers();
     const checkbox = screen.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;

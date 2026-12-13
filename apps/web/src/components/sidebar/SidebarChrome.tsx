@@ -1,4 +1,10 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChartNoAxesColumnIcon,
+  SettingsIcon,
+  ZapIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -8,6 +14,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { shortcutLabelForCommand } from "../../keybindings";
+import { ensureLocalApi } from "../../localApi";
 import {
   navigateHistory,
   useCanNavigateHistory,
@@ -267,6 +274,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     void navigate({ to: "/usage" });
   };
 
+  const handleGeminiClick = () => {
+    closeMobileSidebar();
+    void ensureLocalApi()
+      .shell.openExternal("https://gemini.google.com/")
+      .catch(() => undefined);
+  };
+
   const handleBackClick = () => {
     closeMobileSidebar();
     void navigateToMainApp();
@@ -321,6 +335,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleUsageClick}
             />
           ) : null}
+          <SidebarUtilityItem
+            icon={<ZapIcon />}
+            label={gt`Open Gemini`}
+            onClick={handleGeminiClick}
+          />
         </>
       )}
       <SidebarThreadUndoNotice />

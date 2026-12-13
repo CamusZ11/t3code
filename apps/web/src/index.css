@@ -2021,6 +2021,50 @@ code {
 
 /* Chat markdown rendering */
 
+.markdown-file-editor {
+  white-space: pre-wrap;
+  caret-color: var(--foreground);
+}
+
+.markdown-file-editor ul[data-type="taskList"] {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.markdown-file-editor li[data-checked] {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+}
+
+.markdown-file-editor li[data-checked] > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.markdown-file-editor :is(li, th, td) p {
+  margin-block: 0;
+}
+
+.markdown-file-editor li[data-checked="true"] > div > p {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+.markdown-file-editor :is(th, td) {
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.chat-markdown.markdown-file-editor :is(th, td):is(:first-child, :last-child) {
+  padding-inline: 0.75rem;
+}
+
+.markdown-file-editor th,
+.markdown-file-editor .selectedCell {
+  background: var(--muted);
+}
+
 .chat-markdown > :first-child {
   margin-top: 0;
 }

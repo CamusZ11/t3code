@@ -1,0 +1,30 @@
+import { expect, it } from "vite-plus/test";
+import { createCredentialActivation } from "./InfraCredentialsActivation.ts";
+
+it("binds a trusted button activation to one window, field, row and operation during dispatch", async () => {
+  const gate = createCredentialActivation();
+  const button = { credentialAction: "copy", credentialId: "a", credentialField: "password" };
+  const input = { id: "a", field: "password" };
+  const event = { isTrusted: true, eventPhase: 1 };
+  gate.capture({ ...event, isTrusted: false }, button);
+  expect(gate.consume("copy", input)).toBe(false);
+  gate.capture(event, undefined);
+  expect(gate.consume("copy", input)).toBe(false);
+  gate.capture(event, button);
+  expect(createCredentialActivation().consume("copy", input)).toBe(false);
+  expect(gate.consume("copy", { ...input, id: "b" })).toBe(false);
+  gate.capture(event, button);
+  expect(gate.consume("copy", { ...input, field: "account" })).toBe(false);
+  gate.capture(event, button);
+  expect(gate.consume("reveal", input)).toBe(false);
+  gate.capture(event, button);
+  await Promise.resolve();
+  event.eventPhase = 3;
+  expect(gate.consume("copy", input)).toBe(true);
+  expect(gate.consume("copy", input)).toBe(false);
+  gate.capture(event, { ...button, credentialAction: "reveal" });
+  expect(gate.consume("reveal", input)).toBe(true);
+  gate.capture(event, button);
+  event.eventPhase = 0;
+  expect(gate.consume("copy", input)).toBe(false);
+});

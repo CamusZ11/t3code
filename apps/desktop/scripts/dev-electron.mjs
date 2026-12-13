@@ -47,8 +47,9 @@ const watchedDirectories = [
   },
   { directory: "../server/dist", files: new Set(["bin.mjs"]) },
 ];
-const forcedShutdownTimeoutMs = 1_500;
-const restartDebounceMs = 120;
+// Allow the backend's 7s stop budget and Electron's 10s stalled-shutdown threshold.
+const forcedShutdownTimeoutMs = 12_000;
+const restartDebounceMs = 500;
 // An app that exits on its own this soon after starting (a crash, or a copy that lost the
 // single-instance lock to a window still running) is retried with backoff, then left stopped
 // until the next rebuild, so the supervisor never respawns it in a loop.
@@ -59,7 +60,6 @@ const quickExitBackoffMs = 1_000;
 const devSupervisedLaunchFlag = "--t3code-dev-supervised";
 // DesktopLifecycle exits with this code in development to ask us for a relaunch.
 const devRelaunchExitCode = 75;
-const childTreeGracePeriodMs = 1_200;
 const remoteDebuggingPort = process.env.T3CODE_DESKTOP_REMOTE_DEBUGGING_PORT?.trim();
 // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone dev script has no Effect runtime.
 const hostPlatform = NodeOS.platform();
@@ -101,14 +101,12 @@ let rebuildGeneration = 0;
 let restartQueue = Promise.resolve();
 const expectedExits = new WeakSet();
 const watchers = [];
+let stopping = null;
 
-function killChildTreeByPid(pid, signal) {
-  if (hostPlatform === "win32" || typeof pid !== "number") {
-    return;
-  }
-
-  NodeChildProcess.spawnSync("pkill", [`-${signal}`, "-P", String(pid)], { stdio: "ignore" });
-}
+process.once("disconnect", () => {
+  void shutdown(0);
+});
+if (process.send && !process.connected) process.exit(0);
 
 function log(message) {
   console.error(`[dev-electron] ${message}`);
@@ -119,12 +117,6 @@ function findDevApps() {
   return hostPlatform === "win32"
     ? Promise.resolve([])
     : DevAppCleanup.runDevAppCleanup(DevAppCleanup.findDevApps(desktopDir));
-}
-
-function terminateDevApps() {
-  return hostPlatform === "win32"
-    ? Promise.resolve()
-    : DevAppCleanup.runDevAppCleanup(DevAppCleanup.terminateDevApps(desktopDir));
 }
 
 function startApp() {
@@ -167,7 +159,8 @@ function startApp() {
     void restartAfterUnexpectedExit(reason);
   };
 
-  app.once("error", (error) => {
+  app.on("error", (error) => {
+    if (app.pid !== undefined) return;
     onUnexpectedEnd(`failed to start (${error?.message ?? error})`);
   });
 
@@ -211,32 +204,23 @@ async function restartAfterUnexpectedExit(reason) {
   scheduleRestart(delay);
 }
 
-async function stopApp() {
+function stopApp() {
+  if (stopping) return stopping;
   const app = currentApp;
-  if (!app) {
-    return;
-  }
-
-  currentApp = null;
+  if (!app) return;
 
   expectedExits.add(app);
-  const exited =
-    app.exitCode !== null || app.signalCode !== null
-      ? Promise.resolve()
-      : new Promise((resolve) => app.once("exit", resolve));
-  app.kill("SIGTERM");
-  killChildTreeByPid(app.pid, "TERM");
-  const timedOut = await Promise.race([
-    exited.then(() => false),
-    new Promise((resolve) => setTimeout(() => resolve(true), forcedShutdownTimeoutMs)),
-  ]);
-  if (timedOut) {
-    killChildTreeByPid(app.pid, "KILL");
-    app.kill("SIGKILL");
-  }
-
-  // Also catches copies no child handle points at, such as one orphaned by an earlier supervisor.
-  await terminateDevApps();
+  stopping = new Promise((resolve) => {
+    const timer = setTimeout(() => app.kill("SIGKILL"), forcedShutdownTimeoutMs).unref();
+    app.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    app.kill("SIGTERM");
+  }).finally(() => {
+    stopping = null;
+  });
+  return stopping;
 }
 
 function scheduleRestart(delayMs = restartDebounceMs) {
@@ -248,15 +232,15 @@ function scheduleRestart(delayMs = restartDebounceMs) {
     clearTimeout(restartTimer);
   }
 
+  const generation = rebuildGeneration;
   restartTimer = setTimeout(() => {
     restartTimer = null;
     restartQueue = restartQueue
       .catch(() => undefined)
       .then(async () => {
+        if (generation !== rebuildGeneration) return;
         await stopApp();
-        if (!shuttingDown) {
-          startApp();
-        }
+        if (generation === rebuildGeneration && !restartTimer) startApp();
       });
   }, delayMs);
 }
@@ -282,16 +266,6 @@ function startWatchers() {
   }
 }
 
-function killChildTree(signal) {
-  if (hostPlatform === "win32") {
-    return;
-  }
-
-  NodeChildProcess.spawnSync("pkill", [`-${signal}`, "-P", String(process.pid)], {
-    stdio: "ignore",
-  });
-}
-
 async function shutdown(exitCode) {
   if (shuttingDown) return;
   shuttingDown = true;
@@ -306,18 +280,10 @@ async function shutdown(exitCode) {
   }
 
   await stopApp();
-  killChildTree("TERM");
-  await new Promise((resolve) => {
-    setTimeout(resolve, childTreeGracePeriodMs);
-  });
-  killChildTree("KILL");
 
   process.exit(exitCode);
 }
 
-// Watchers start after the first cleanup so a rebuild meanwhile cannot run a second cleanup
-// that kills the app this one just launched.
-await terminateDevApps();
 startApp();
 startWatchers();
 
@@ -334,7 +300,7 @@ process.once("SIGHUP", () => {
 // necessarily PID 1), and nothing else would ever stop the restart loop. This only notices the
 // death of our direct parent, so vite.config.ts launches us without a shell in between. Windows
 // never reparents, and reading process.ppid there snapshots the process table.
-if (hostPlatform !== "win32") {
+if (!process.send && hostPlatform !== "win32") {
   setInterval(() => {
     if (process.ppid !== parentPid) {
       void shutdown(129);

@@ -20,6 +20,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
 import * as SqlitePersistence from "./Sqlite.ts";
+import { hasForkProjectCenter } from "./reconcileForkProjectCenter.ts";
 
 const workerData = vi.hoisted((): Array<unknown> => []);
 
@@ -132,6 +133,32 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("layerCliConfig",
         assert.instanceOf(opened.failure, SqlitePersistence.ServerOwnsDatabaseError);
       }
     }).pipe(Effect.scoped, Effect.provide(layerT3Home)),
+  );
+
+  it.effect("adds the Fork project center column only when the database is unowned", () =>
+    Effect.gen(function* () {
+      const { dbPath } = yield* ServerConfig.ServerConfig;
+      const database = NodeSqliteClient.layer({ filename: dbPath });
+      yield* migrateTo();
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`ALTER TABLE projection_projects DROP COLUMN project_center_json`;
+      }).pipe(Effect.provide(database));
+
+      yield* Effect.gen(function* () {
+        yield* ownT3Home();
+        const failure = yield* Effect.void.pipe(
+          Effect.provide(SqlitePersistence.layerCliConfig),
+          Effect.flip,
+        );
+        assert.instanceOf(failure, SqlitePersistence.ServerOwnsDatabaseError);
+      }).pipe(Effect.scoped);
+      assert.isFalse(yield* hasForkProjectCenter().pipe(Effect.provide(database)));
+
+      yield* Effect.void.pipe(Effect.provide(SqlitePersistence.layerCliConfig));
+      assert.isTrue(yield* hasForkProjectCenter().pipe(Effect.provide(database)));
+      assert.equal(yield* latestRecordedMigrationId, BUILD_MIGRATION_HEAD);
+    }).pipe(Effect.provide(layerT3Home)),
   );
 
   it.effect("rejects a newer schema before changing the journal mode or clearing statistics", () =>

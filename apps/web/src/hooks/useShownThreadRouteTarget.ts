@@ -15,7 +15,7 @@ function threadRouteTargetKey(target: ThreadRouteTarget | null) {
 }
 
 /** Settings and Usage render over the thread that opened them; that thread stays the shown one. */
-export function useShownThreadRouteTarget() {
+export function useShownThreadRouteTarget(keepThread = false) {
   const routeTarget = useThreadRouteTarget();
   // Read matches, not location, so this agrees with the params useThreadRouteTarget reads.
   const modalOpen = useMatches({
@@ -24,8 +24,9 @@ export function useShownThreadRouteTarget() {
   const [backgroundTarget, setBackgroundTarget] = useState(() =>
     modalOpen ? getAppModalReturnThreadTarget() : routeTarget,
   );
-  if (!modalOpen && threadRouteTargetKey(backgroundTarget) !== threadRouteTargetKey(routeTarget)) {
+  const background = modalOpen || keepThread;
+  if (!background && threadRouteTargetKey(backgroundTarget) !== threadRouteTargetKey(routeTarget)) {
     setBackgroundTarget(routeTarget);
   }
-  return { shownTarget: modalOpen ? backgroundTarget : routeTarget, modalOpen };
+  return { shownTarget: background ? backgroundTarget : routeTarget, modalOpen };
 }

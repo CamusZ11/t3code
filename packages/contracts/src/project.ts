@@ -178,6 +178,29 @@ export const ReceivedProjectIcon = ForwardCompatibleUnion(projectIconMembers, "k
   ),
 );
 
+export const ProjectCenterStatus = Schema.Literals(["planned", "active", "paused", "completed"]);
+export type ProjectCenterStatus = typeof ProjectCenterStatus.Type;
+
+export const ProjectCenterMetadata = Schema.Struct({
+  status: ProjectCenterStatus,
+  tags: Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(32))).check(
+    Schema.isMaxLength(24),
+  ),
+  nextStep: Schema.String.check(Schema.isMaxLength(500)),
+  members: Schema.Array(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(1024), Schema.isPattern(/^[^:\s]+:\S/u)),
+  ).check(Schema.isMaxLength(32)),
+});
+export type ProjectCenterMetadata = typeof ProjectCenterMetadata.Type;
+
+export const ProjectCenterPatch = Schema.Struct({
+  status: Schema.optionalKey(ProjectCenterMetadata.fields.status),
+  tags: Schema.optionalKey(ProjectCenterMetadata.fields.tags),
+  nextStep: Schema.optionalKey(ProjectCenterMetadata.fields.nextStep),
+  members: Schema.optionalKey(ProjectCenterMetadata.fields.members),
+});
+export type ProjectCenterPatch = typeof ProjectCenterPatch.Type;
+
 export const Project = Schema.Struct({
   id: ProjectId,
   title: TrimmedNonEmptyString,
@@ -194,6 +217,7 @@ export const Project = Schema.Struct({
   trackedFolders: Schema.optional(ProjectTrackedFolders),
   pinnedAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   archivedAt: Schema.optional(Schema.NullOr(IsoDateTime)),
+  center: Schema.optionalKey(ProjectCenterMetadata),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   deletedAt: Schema.NullOr(IsoDateTime),
@@ -245,12 +269,14 @@ export const ProjectMutation = Schema.Union([
     commandId: CommandId,
     projectId: ProjectId,
     ...ProjectCreatePayload.fields,
+    center: Schema.optionalKey(ProjectCenterMetadata),
   }),
   Schema.Struct({
     type: Schema.Literal("project.update"),
     commandId: CommandId,
     projectId: ProjectId,
     ...ProjectUpdatePayload.fields,
+    center: Schema.optionalKey(ProjectCenterPatch),
     // Applied to the list as the server has it, so two clients' edits do not undo each other.
     trackFolders: Schema.optional(ProjectAddedFolders),
     untrackFolders: Schema.optional(Schema.Array(NonBlankString)),

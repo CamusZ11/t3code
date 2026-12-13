@@ -27,7 +27,7 @@ test(
     await t3.open(thread);
     await screen.getByRole("button", /^Agent See/).tap();
     await screen.getByRole("link", /^sources\.md/).tap();
-    await screen.getByRole("button", "Show rendered markdown").tap();
+    await t3.openMarkdownPreview("sources.md");
     await screen.getByText("Background paragraph.", { exact: false }).waitFor();
     await app.screenshot("tab-indented-footnote");
     expect(await browser.locator("a[data-footnote-ref]").count()).toBe(1);

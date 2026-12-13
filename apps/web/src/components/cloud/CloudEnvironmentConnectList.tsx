@@ -30,6 +30,11 @@ import * as Option from "effect/Option";
 import { T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 
+import { useAtomSet } from "@effect/atom-react";
+import { useNavigate } from "@tanstack/react-router";
+
+import { addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
+import { isDevDesktopAuthAvailable } from "~/cloud/devDesktopAuth";
 import { environmentCatalog } from "~/connection/catalog";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { cn } from "~/lib/utils";
@@ -78,6 +83,34 @@ export function RemoteEnvironmentRowsSkeleton() {
   );
 }
 
+function PairAccountEnvironment({
+  environment,
+  onPair,
+}: {
+  readonly environment: RelayClientEnvironmentRecord;
+  readonly onPair?: (() => void) | undefined;
+}) {
+  const setPrefill = useAtomSet(addEnvironmentPrefillAtom);
+  const navigate = useNavigate();
+  const gt = useGT();
+  return (
+    <Button
+      size="sm"
+      onClick={() => {
+        setPrefill({
+          environmentId: environment.environmentId,
+          label: environment.label,
+          host: environment.endpoint.httpBaseUrl,
+        });
+        onPair?.();
+        void navigate({ to: "/settings/connections" });
+      }}
+    >
+      {gt`Pair`}
+    </Button>
+  );
+}
+
 export function CloudEnvironmentConnectRows({
   primaryEnvironmentId,
   savedEnvironments,
@@ -85,11 +118,13 @@ export function CloudEnvironmentConnectRows({
   refreshWhileEmpty = false,
   empty = null,
   selection,
+  onPair,
   onDiscoveryReady,
   only,
 }: {
   /** Show this machine's row alone, for a view that picks one machine at a time. */
   readonly only?: EnvironmentId;
+  readonly onPair?: () => void;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly savedEnvironments: ReadonlyArray<SavedCloudEnvironmentConnection>;
   readonly showSavedEnvironments?: boolean;
@@ -301,6 +336,8 @@ export function CloudEnvironmentConnectRows({
 
   return visibleEnvironments.map(({ environment, availability, error, status }) => {
     const savedEnvironment = savedById.get(environment.environmentId);
+    const pairingRequired =
+      isDevDesktopAuthAvailable() && !savedWithoutRelay.has(environment.environmentId);
     const compatibilityError = discoveredCompatibilityError(status);
     const unsupported =
       compatibilityError !== null || savedEnvironment?.connection.phase === "unsupported";
@@ -347,8 +384,9 @@ export function CloudEnvironmentConnectRows({
     const notAdded = savedWithoutRelay.has(environment.environmentId)
       ? gt`Saved without T3 Connect`
       : gt`Not added`;
-    const statusText =
-      unsupported && !savedEnvironment
+    const statusText = pairingRequired
+      ? gt`Pairing required`
+      : unsupported && !savedEnvironment
         ? `T3 Connect · ${notAdded} · ${gt`Client not supported`}`
         : offlineReason !== null
           ? offlineReason
@@ -362,7 +400,7 @@ export function CloudEnvironmentConnectRows({
                   ? `T3 Connect · ${notAdded} · ${gt`Checking relay status…`}`
                   : (errorDisplayMessage(Option.getOrNull(error), m) ??
                     `T3 Connect · ${notAdded} · ${gt`Relay status unavailable`}`);
-    if (selection) {
+    if (selection && !isDevDesktopAuthAvailable()) {
       return (
         <label
           key={environment.environmentId}
@@ -423,28 +461,30 @@ export function CloudEnvironmentConnectRows({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <ConnectionStatusDot
-                dotClassName={dotClassName}
+                dotClassName={pairingRequired ? "bg-muted-foreground/35" : dotClassName}
                 pingClassName={
                   savedConnection?.tone === "connecting" ||
-                  (savedConnection === null && availability === "checking")
+                  (!pairingRequired && savedConnection === null && availability === "checking")
                     ? "bg-warning/60 duration-2000"
                     : null
                 }
                 tooltipText={
-                  unsupportedDetail !== null
-                    ? unsupportedDetail
-                    : offlineReason !== null
-                      ? offlineReason
-                      : savedConnection
-                        ? savedConnection.statusText
-                        : availability === "online"
-                          ? gt`Relay online`
-                          : availability === "offline"
-                            ? gt`Relay offline`
-                            : availability === "checking"
-                              ? gt`Checking relay status`
-                              : (errorDisplayMessage(Option.getOrNull(error), m) ??
-                                gt`Relay status unavailable`)
+                  pairingRequired
+                    ? statusText
+                    : unsupportedDetail !== null
+                      ? unsupportedDetail
+                      : offlineReason !== null
+                        ? offlineReason
+                        : savedConnection
+                          ? savedConnection.statusText
+                          : availability === "online"
+                            ? gt`Relay online`
+                            : availability === "offline"
+                              ? gt`Relay offline`
+                              : availability === "checking"
+                                ? gt`Checking relay status`
+                                : (errorDisplayMessage(Option.getOrNull(error), m) ??
+                                  gt`Relay status unavailable`)
                 }
               />
               <EnvironmentMachineIcon
@@ -461,7 +501,7 @@ export function CloudEnvironmentConnectRows({
                   (savedConnection?.tone === "connecting" &&
                     savedEnvironment?.connection.error &&
                     !savedEnvironment.connection.awaitingApproval) ||
-                  (savedConnection === null && availability === "error")
+                  (!pairingRequired && savedConnection === null && availability === "error")
                   ? "text-destructive"
                   : "text-muted-foreground",
               )}
@@ -478,6 +518,8 @@ export function CloudEnvironmentConnectRows({
                 <T context="verb, adds an environment">Add</T>
               </Button>
             </SharedTooltipTrigger>
+          ) : pairingRequired ? (
+            <PairAccountEnvironment environment={environment} onPair={onPair} />
           ) : savedConnection ? (
             <Button size="sm" variant="outline" disabled>
               {savedConnection.buttonLabel}
@@ -485,13 +527,15 @@ export function CloudEnvironmentConnectRows({
           ) : (
             <Button
               size="sm"
-              disabled={connectingEnvironmentIds.size > 0}
+              disabled={isDevDesktopAuthAvailable() || connectingEnvironmentIds.size > 0}
               onClick={() => void connectEnvironment(environment)}
             >
               {connectingEnvironmentIds.has(environment.environmentId)
                 ? gt`Adding…`
                 : savedWithoutRelay.has(environment.environmentId)
-                  ? gt`Add route`
+                  ? isDevDesktopAuthAvailable()
+                    ? gt`Saved without T3 Connect`
+                    : gt`Add route`
                   : gt({ context: "verb, adds an environment" })`Add`}
             </Button>
           )}
