@@ -27,6 +27,19 @@ test(
       process.exitCode = 1;
     }).resume();`,
     });
+    const { defaultProjectScripts } = await runPromise(
+      Effect.flatMap(rpcClient(T3_HOME, app.baseUrl), (client) =>
+        client["server.getSettings"]({}),
+      ).pipe(Effect.scoped),
+    );
+    await using _settings = {
+      [Symbol.asyncDispose]: () =>
+        runPromise(
+          Effect.flatMap(rpcClient(T3_HOME, app.baseUrl), (client) =>
+            client["server.updateSettings"]({ patch: { defaultProjectScripts } }),
+          ).pipe(Effect.asVoid, Effect.scoped),
+        ),
+    };
     await runPromise(
       Effect.gen(function* () {
         const client = yield* rpcClient(T3_HOME, app.baseUrl);
