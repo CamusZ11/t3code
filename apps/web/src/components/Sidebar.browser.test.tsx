@@ -41,6 +41,7 @@ import { useNowMinute } from "../hooks/useNowMinute";
 import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
+import { sidebarProjectScopeKey } from "../sidebarProjectGrouping";
 import {
   readEnvironmentServerConfigLoaded,
   readThreadShell,
@@ -616,7 +617,7 @@ describe("sidebar render isolation", () => {
     await userEvent.keyboard("{Enter}");
     await expect.element(searchInput).not.toBeInTheDocument();
     expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual([
-      "local:/projects/project-095",
+      sidebarProjectScopeKey("local:/projects/project-095", projects[95]!.environmentId),
     ]);
 
     vi.mocked(projectFaviconUrlAtom).mockClear();
@@ -634,8 +635,8 @@ describe("sidebar render isolation", () => {
     await userEvent.keyboard("{ArrowDown}{Shift>}{Enter}{/Shift}");
     await vi.waitFor(() =>
       expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual([
-        "local:/projects/project-095",
-        "local:/projects/project-096",
+        sidebarProjectScopeKey("local:/projects/project-095", projects[95]!.environmentId),
+        sidebarProjectScopeKey("local:/projects/project-096", projects[96]!.environmentId),
       ]),
     );
     await expect.element(reopenedSearch).toBeVisible();

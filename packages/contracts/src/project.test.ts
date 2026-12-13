@@ -1,4 +1,5 @@
 import { assert, it as effectIt } from "@effect/vitest";
+import { describe, expect, it } from "vite-plus/test";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { CommandId, ProjectId, ThreadId } from "./baseSchemas.ts";
@@ -13,7 +14,6 @@ import {
 import {
   ProjectFaviconPath,
   ReceivedProjectIcon,
-  StoredProjectIcon,
   ProjectReadFileError,
   ProjectReadFileInput,
   ProjectReadFileResult,
