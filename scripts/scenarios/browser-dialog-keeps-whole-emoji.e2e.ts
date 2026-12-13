@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- one fixture page for the server's browser to load
 import * as NodeHttp from "node:http";
 
@@ -34,14 +35,24 @@ test(
 
       await screen.getByRole("button", "Toggle right panel").tap();
       await screen.getByRole("button", "Browser B").tap();
-      await screen
-        .getByRole("textbox", "Search or enter URL")
-        .fill(`http://127.0.0.1:${address.port}/`);
+      const addressBar = screen.getByRole("textbox", "Search or enter URL");
+      await expect(addressBar).toBeEnabled({ timeout: 120_000 });
+      await addressBar.fill(`http://127.0.0.1:${address.port}/`);
       await browser.keyboard.press("Enter");
       await expect(screen.getByText("Dialog page")).toBeVisible();
 
-      // The page draws on the canvas beside its input proxy.
-      await browser.locator('canvas:has(~ textarea[aria-label="Browser page"])').tap();
+      await screen.getByRole("button", "Refresh", { exact: true }).waitFor();
+      const canvas = 'canvas:has(~ textarea[aria-label="Browser page"])';
+      await screen.getByText("You have control", { exact: true }).waitFor();
+      await expect
+        .poll(() =>
+          browser.evaluate((selector) => {
+            const frame = document.querySelector<HTMLCanvasElement>(selector);
+            return (frame?.getContext("2d")?.getImageData(0, 0, 1, 1).data[3] ?? 0) > 0;
+          }, canvas),
+        )
+        .toBe(true);
+      await browser.locator(canvas).tap();
       await screen
         .getByRole("dialog", "Browser dialog")
         .getByText(/^Delete row\?/)
@@ -57,7 +68,7 @@ test(
       }
 
       await screen.getByRole("button", "Dismiss").tap();
-      await browser.locator('canvas:has(~ textarea[aria-label="Browser page"])').tap();
+      await browser.locator(canvas).tap();
       await screen
         .getByRole("dialog", "Browser dialog")
         .getByText(/^Flag row\?/)
