@@ -32,11 +32,9 @@ test(
         .waitFor();
 
       await search.fill("Chat: New");
-      const unchanged = screen.getByRole("button", "Edit shortcut for Chat: New: Ctrl+N", {
-        exact: true,
-      });
+      const unchanged = screen.getByRole("button", /^Edit shortcut for Chat: New: (Ctrl\+N|⌘N)$/);
       await unchanged.waitFor();
-      await screen.getByRole("button", "Edit shortcut for Chat: New: Ctrl+Shift+O").tap();
+      await screen.getByRole("button", /^Edit shortcut for Chat: New: (Ctrl\+Shift\+O|⇧⌘O)$/).tap();
       await screen.getByRole("textbox", "Keybinding for Chat: New", { exact: true }).press("F8");
       await screen.getByRole("button", "Save", { exact: true }).tap();
       await screen

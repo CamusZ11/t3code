@@ -48,6 +48,35 @@ export const holdImageCompression = (browser: Browser) =>
       }
     };
 
+    const postMessage = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message: unknown, ...args: unknown[]) {
+      const request = message as { id?: number; task?: { kind?: string; file?: Blob } } | null;
+      const send = () => Reflect.apply(postMessage, this, [message, ...args]);
+      if (request?.task?.kind !== "fit" || !(request.task.file instanceof Blob)) {
+        send();
+        return;
+      }
+
+      hold.inFlight++;
+      const resume = () => {
+        const settle = () => {
+          this.removeEventListener("message", complete);
+          this.removeEventListener("error", settle);
+          hold.inFlight--;
+        };
+        const complete = (event: MessageEvent) => {
+          if (event.data?.id !== request.id) return;
+          if (!event.data.failed) hold.compressionDecodes++;
+          settle();
+        };
+        this.addEventListener("message", complete);
+        this.addEventListener("error", settle);
+        send();
+      };
+      if (hold.released) resume();
+      else hold.held.push(resume);
+    };
+
     const decode = window.createImageBitmap.bind(window);
     window.createImageBitmap = ((source: ImageBitmapSource, ...rest: [ImageBitmapOptions?]) =>
       track(async () => {
