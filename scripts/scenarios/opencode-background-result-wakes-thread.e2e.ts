@@ -1,13 +1,13 @@
 // oxlint-disable effecttsgo/node-builtin-import -- a plain Node server streams the fake OpenCode SSE feed.
-import * as NodeFSP from "node:fs/promises";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
-import * as NodePath from "node:path";
 
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { expect } from "e2e";
+import * as Effect from "effect/Effect";
 
 import { T3_HOME } from "../e2e.config.ts";
-import { makeState, runPromise, test, WEB } from "./t3.ts";
+import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
 
 // An OpenCode 1.19.5 server with background subagents on (OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS,
 // which T3 never sets). Frames follow v1.19.5 source: tool/task.ts injects a finished background
@@ -185,14 +185,43 @@ test(
     await new Promise<void>((resolve) => opencode.server.listen(0, "127.0.0.1", resolve));
     try {
       const { port } = opencode.server.address() as NodeNet.AddressInfo;
-      const settingsPath = NodePath.join(T3_HOME, "userdata/settings.json");
-      const settings = JSON.parse(await NodeFSP.readFile(settingsPath, "utf8"));
-      settings.providerInstances.opencode = {
-        driver: "opencode",
-        enabled: true,
-        config: { serverUrl: `http://127.0.0.1:${port}` },
+      const connect = rpcClient(T3_HOME, app.baseUrl);
+      const instanceId = ProviderInstanceId.make("opencode");
+      const previous = await runPromise(
+        Effect.gen(function* () {
+          const client = yield* connect;
+          return (yield* client["server.getSettings"]({})).providerInstances[instanceId];
+        }).pipe(Effect.scoped),
+      );
+      await using _settings = {
+        [Symbol.asyncDispose]: () =>
+          runPromise(
+            Effect.flatMap(connect, (client) =>
+              client["server.updateSettings"]({
+                patch: {},
+                providerInstanceMutation: previous
+                  ? { operation: "upsert", instanceId, instance: previous }
+                  : { operation: "remove", instanceId },
+              }),
+            ).pipe(Effect.asVoid, Effect.scoped),
+          ),
       };
-      await NodeFSP.writeFile(settingsPath, JSON.stringify(settings));
+      await runPromise(
+        Effect.flatMap(connect, (client) =>
+          client["server.updateSettings"]({
+            patch: {},
+            providerInstanceMutation: {
+              operation: "upsert",
+              instanceId,
+              instance: {
+                driver: ProviderDriverKind.make("opencode"),
+                enabled: true,
+                config: { serverUrl: `http://127.0.0.1:${port}` },
+              },
+            },
+          }),
+        ).pipe(Effect.scoped),
+      );
 
       const project = await t3.project("demo");
       const { cli } = makeState(T3_HOME);
@@ -204,12 +233,12 @@ test(
         "--title",
         "Background wake",
         "--provider",
-        "opencode",
+        instanceId,
         "--model",
         `${MODEL.providerID}/${MODEL.modelID}`,
         "--json",
       ];
-      // The settings watcher enables OpenCode a moment after the write.
+      // The provider reconciles asynchronously after the settings update.
       let started = "";
       await expect
         .poll(
