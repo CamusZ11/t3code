@@ -38,6 +38,7 @@ test(
       state: "downloadable",
     } satisfies EnvironmentSpeechModel;
     let installed = false;
+    let attemptedInlineDownload = false;
     await browser.route(/\/api\/voice\/status$/, (route) => {
       const status = {
         supported: true,
@@ -60,6 +61,11 @@ test(
       }),
     );
     await browser.route(/\/api\/voice\/models\/download$/, (route) => {
+      // A local inline download opens the setup wizard only when it needs a retry.
+      if (!attemptedInlineDownload) {
+        attemptedInlineDownload = true;
+        return route.fulfill({ status: 500, json: { error: "Fixture download failed" } });
+      }
       installed = true;
       return route.fulfill({
         json: { models: [{ ...model, active: true, state: "installed" }] },
@@ -103,18 +109,14 @@ test(
       };
     });
 
-    await t3.open(thread);
-    const threadPath = new URL(await browser.url()).pathname;
-    const voice = screen.getByRole("button", "Start voice input");
-    await voice.tap();
+    await t3.open("/settings/voice");
     const destination = screen.getByRole("combobox", "Transcribe with");
     await destination.tap();
-    // The only paired environment is the first choice after Off.
-    await screen.getByRole("option").nth(1).tap();
-    await app.open(threadPath);
-    await voice.tap();
+    await screen.getByRole("option", "Scenario", { exact: true }).tap();
+    await t3.open(thread);
+    await screen.getByRole("button", "Start voice input").tap();
 
-    const download = screen.getByRole("button", "Download model", { exact: true });
+    const download = screen.getByRole("button", "Try again", { exact: true });
     await download.waitFor();
     await browser.evaluate(() => {
       window.voiceSetupDevices.holdNext();
