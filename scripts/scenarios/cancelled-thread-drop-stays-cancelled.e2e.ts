@@ -50,8 +50,25 @@ test(
     };
     await t3.open("/workflows?definitions=true&file=drop-test.ts");
     const editor = browser.locator('[contenteditable="true"]');
-    await editor.focus();
-    await browser.keyboard.press("Control+Home");
+    await screen.getByRole("button", "Save", { exact: true }).waitFor();
+    await editor.waitFor();
+    const focusEditor = () =>
+      browser.evaluate(() => {
+        for (const host of document.querySelectorAll("*")) {
+          const input = host.shadowRoot?.querySelector<HTMLElement>('[contenteditable="true"]');
+          if (!input) continue;
+          input.focus();
+          const range = document.createRange();
+          range.selectNodeContents(input.querySelector("[data-line]") ?? input);
+          range.collapse(true);
+          const selection = document.getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+          return null;
+        }
+        throw new Error("The workflow editor is not mounted");
+      });
+    await focusEditor();
     await browser.keyboard.type("~");
     await screen.getByText("Unsaved changes", { exact: true }).waitFor();
     await browser.keyboard.press("ControlOrMeta+b");
@@ -76,7 +93,7 @@ test(
     const confirm = screen.getByRole("alertdialog", "Leave without saving?");
     await confirm.getByRole("button", "Cancel").tap();
     await confirm.waitFor({ state: "hidden" });
-    await editor.focus();
+    await focusEditor();
     await browser.keyboard.press("ControlOrMeta+z");
     await screen.getByText("Unsaved changes", { exact: true }).waitFor({ state: "hidden" });
 
