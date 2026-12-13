@@ -123,10 +123,13 @@ export function applyIssueContinuations(
       current.rereading === null &&
       Object.keys(page.depth).length === 0 &&
       Object.keys(current.depth).length === 0 &&
-      !("failure" in result)
+      !("failure" in result) &&
+      Object.entries(cursors ?? page.nextCursors).every(
+        ([key, cursor]) => current.nextCursors[key] === cursor,
+      )
     ) {
-      // Keep the first continuation while it is reread under a refreshed first page.
-      // Once a deeper list has refreshed, an old cursor must not bring removed rows back.
+      // Only a first continuation with unchanged cursors can survive a refresh.
+      // Replacing a reread list with the old pages would bring removed rows back.
       updated ??= new Map(pages);
       updated.set(environmentId, continueIssuePage(page, result, cursors));
     }
