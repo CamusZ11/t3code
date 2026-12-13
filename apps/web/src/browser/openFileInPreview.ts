@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
 
 import { resolveAssetUrl } from "~/assets/assetUrls";
+import { isHtmlPreviewFile } from "~/components/files/filePreviewMode";
 import { isPreviewAvailableFor, previewRuntimeFor } from "~/browser/previewRuntime";
 import {
   applyPreviewServerSnapshot,
@@ -157,9 +158,14 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
       Cause.die(new Error("The environment returned an invalid asset URL.")),
     );
   }
-  return openUrlInPreview({
+  const result = await openUrlInPreview({
     threadRef: hostRef,
     url: assetUrl,
     openPreview: input.openPreview,
+  });
+  return mapAtomCommandResult(result, () => {
+    if (isHtmlPreviewFile(input.filePath)) {
+      useRightPanelStore.getState().setMaximized(hostRef, true);
+    }
   });
 }

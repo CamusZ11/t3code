@@ -25,7 +25,7 @@ export function resolveAntigravityUserHome(
   return environment.HOME || home;
 }
 
-/** Link private GEMINI_HOME skills to ~/.gemini; ~/.agents/skills is ignored because .agents/skills is project-only. */
+/** Link private GEMINI_HOME skills to ~/.gemini. Antigravity reads ~/.agents/skills directly. */
 export function antigravityUserSkillDirectories(
   path: Path.Path,
   geminiHome: string,
@@ -277,6 +277,7 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
     path,
     path.join(input.userHome, ".gemini"),
   );
+  const sharedSkills = path.resolve(input.userHome, ".agents", "skills");
   const roots = [
     { directory: configSkills, scope: "user" },
     { directory: path.resolve(input.cwd, ".gemini", "skills"), scope: "project" },
@@ -422,6 +423,7 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
   });
 
   for (const root of roots) {
+    if (root.directory === sharedSkills) continue;
     yield* scanDirectory(root.directory, root.scope, root.agentRoot ? "agent-root" : "directory");
   }
 
@@ -533,5 +535,6 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
       }
     }
   }
+  yield* scanDirectory(sharedSkills, "user", "agent-root");
   return [...skillsByName.values()].sort((left, right) => left.name.localeCompare(right.name));
 });

@@ -31,6 +31,8 @@ export class CloudSession extends Context.Service<
   CloudSession,
   {
     readonly identity: Effect.Effect<Option.Option<CloudSessionIdentity>>;
+    /** Public OAuth clients can list environments but cannot exchange a session JWT for DPoP. */
+    readonly discoveryOnly?: boolean;
     readonly clerkToken: Effect.Effect<string, ConnectionAttemptError>;
   }
 >()("@t3tools/client-runtime/platform/capabilities/CloudSession") {}

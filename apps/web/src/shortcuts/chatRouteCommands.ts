@@ -22,15 +22,12 @@ import {
 import { createScratchProjectActions } from "../hooks/useScratchProject";
 import { getClientSettings } from "../hooks/useSettings";
 import { startNewThreadFromContext } from "../lib/chatThreadActions";
-import {
-  pickableProjectGroups,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   buildSidebarProjectSnapshots,
-  resolveSidebarProjectScopeKeys,
+  resolveSidebarProjectScope,
 } from "../sidebarProjectGrouping";
 import { readProjects, readThreadShell } from "../state/entities";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
@@ -154,7 +151,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       "chat.new": (event) => {
         const groups = readProjectGroups();
         const settings = getClientSettings();
-        const scopeKeys = resolveSidebarProjectScopeKeys({
+        const scope = resolveSidebarProjectScope({
           groups,
           keys: useUiStateStore.getState().sidebarProjectScopeKeys,
           settings: selectProjectGroupingSettings(settings),
@@ -163,9 +160,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
         const scopedProjectRef = resolveScopedNewThreadProjectRef({
           shiftKey: false,
           // The folder sidebar's header button always opens the picker.
-          scopedProjectGroups: settings.boringSidebarEnabled
-            ? []
-            : pickableProjectGroups(groups).filter((group) => scopeKeys.includes(group.projectKey)),
+          scopedProjectGroups: settings.boringSidebarEnabled ? [] : scope.projectGroups,
           viewed: activeThread ?? activeDraftThread,
         });
         if (scopedProjectRef) {

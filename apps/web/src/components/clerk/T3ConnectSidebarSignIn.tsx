@@ -1,12 +1,19 @@
 import { UserButton, useAuth } from "@clerk/react";
-import { T, useMessages } from "gt-react";
-import { LogInIcon, RotateCwIcon } from "lucide-react";
+import { T, useGT, useMessages } from "gt-react";
+import { CircleUserRoundIcon, LogInIcon, LogOutIcon, RotateCwIcon } from "lucide-react";
 
+import {
+  isDevDesktopAuthAvailable,
+  signOutDevDesktop,
+  useDevDesktopAuth,
+} from "../../cloud/devDesktopAuth";
+import { useT3ConnectAuth } from "../../cloud/useT3ConnectAuth";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
 import { retryClerkLoad, useClerkLoadFailed } from "./clerkLoadFailure";
 import { T3_CONNECT_ACCOUNT_PAGES } from "./T3ConnectAccountPages";
-import { useT3ConnectAuthPrompt } from "./useT3ConnectAuthPrompt";
+import { reportDesktopAuthError, useT3ConnectAuthPrompt } from "./useT3ConnectAuthPrompt";
 
 export function T3ConnectSidebarSignIn() {
   if (!hasCloudPublicConfig()) return null;
@@ -17,7 +24,38 @@ export function T3ConnectSidebarSignIn() {
 export function T3ConnectSidebarAvatar() {
   if (!hasCloudPublicConfig()) return null;
 
-  return <ConfiguredT3ConnectSidebarAvatar />;
+  return isDevDesktopAuthAvailable() ? (
+    <DesktopAccountMenu />
+  ) : (
+    <ConfiguredT3ConnectSidebarAvatar />
+  );
+}
+
+function DesktopAccountMenu() {
+  const { userId, displayName, pending } = useDevDesktopAuth();
+  if (!userId) return null;
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <Menu>
+          <MenuTrigger render={<SidebarMenuButton />}>
+            <CircleUserRoundIcon />
+            <span className="truncate">{displayName || "T3 Connect"}</span>
+          </MenuTrigger>
+          <MenuPopup side="top" align="start">
+            <MenuItem
+              disabled={pending}
+              onClick={() => void signOutDevDesktop().catch(reportDesktopAuthError)}
+            >
+              <LogOutIcon />
+              <T>Sign out</T>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
 }
 
 function ConfiguredT3ConnectSidebarAvatar() {
@@ -51,7 +89,9 @@ function ConfiguredT3ConnectSidebarAvatar() {
 }
 
 function ConfiguredT3ConnectSidebarSignIn() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn } = useT3ConnectAuth();
+  const { pending } = useDevDesktopAuth();
+  const gt = useGT();
   const loadFailed = useClerkLoadFailed();
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
 
@@ -74,11 +114,9 @@ function ConfiguredT3ConnectSidebarSignIn() {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <SidebarMenuButton onClick={openAuthPrompt}>
+        <SidebarMenuButton onClick={openAuthPrompt} disabled={pending}>
           <LogInIcon />
-          <span>
-            <T>Sign in to T3 Connect</T>
-          </span>
+          <span>{pending ? gt`Signing in...` : <T>Sign in to T3 Connect</T>}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>

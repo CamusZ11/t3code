@@ -22,6 +22,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import { runOutcome } from "../../../orchestration-v2/RestartBackgroundNote.ts";
@@ -218,6 +219,8 @@ const access = Effect.gen(function* () {
   return yield* Project.ProjectService;
 });
 
+const withoutProjectCenter = Struct.omit<ProjectRecord, readonly ["center"]>(["center"]);
+
 /** Settings, not the project record, hold the default model and actions that new threads use. */
 const withSavedProjectSettings = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService.pipe(
@@ -227,7 +230,7 @@ const withSavedProjectSettings = Effect.gen(function* () {
   return (project: ProjectRecord) => {
     const resolved = resolveProjectSettings(settings, project.id, project);
     return {
-      ...project,
+      ...withoutProjectCenter(project),
       defaultModelSelection:
         resolved.sources.defaultModelSelection === "project"
           ? resolved.settings.defaultModelSelection
@@ -240,7 +243,7 @@ const withSavedProjectSettings = Effect.gen(function* () {
 
 // The project is already committed, so a failed Settings read must not report the create as failed.
 const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
-  Effect.orElseSucceed(() => (project: ProjectRecord) => project),
+  Effect.orElseSucceed(() => withoutProjectCenter),
 );
 
 const NOTICE_WAIT_MS = 24 * 60 * 60 * 1000;
@@ -931,7 +934,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         ...input,
         type: "project.delete",
         commandId: yield* newCommandId(),
-      }).pipe(Effect.mapError(projectFailure));
+      }).pipe(Effect.map(withoutProjectCenter), Effect.mapError(projectFailure));
     }),
   ),
   t3_project_clone: McpToolAccess.writesEnvironment(

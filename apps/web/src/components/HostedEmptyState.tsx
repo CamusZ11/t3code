@@ -1,4 +1,4 @@
-import { useAuth } from "@clerk/react";
+import { useT3ConnectAuth } from "../cloud/useT3ConnectAuth";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T } from "gt-react";
@@ -67,7 +67,7 @@ export function HostedEmptyState() {
 }
 
 function T3ConnectSteps() {
-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const { isLoaded, isSignedIn } = useT3ConnectAuth({ treatPendingAsSignedOut: false });
   const loadFailed = useClerkLoadFailed();
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
   // The connection runtime adds compatible computers by itself, which unmounts this screen.

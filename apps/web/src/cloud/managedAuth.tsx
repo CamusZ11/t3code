@@ -16,6 +16,11 @@ import { useEffect, type ReactNode } from "react";
 import { environmentCatalog } from "../connection/catalog";
 import { runtime } from "../lib/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import {
+  devDesktopAccountSource,
+  getDevDesktopToken,
+  isDevDesktopAuthAvailable,
+} from "./devDesktopAuth";
 import { resolveRelayClerkTokenOptions } from "./publicConfig";
 
 export function deactivateManagedRelayAuthentication(): void {
@@ -56,12 +61,17 @@ async function cleanUpManagedRelayAccount(): Promise<void> {
   if (removal._tag !== "Success") throw squashAtomCommandFailure(removal);
 }
 
-const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
+const managedRelayAccountService = createCloudAccountService<
+  ClerkInstance | typeof devDesktopAccountSource
+>({
   deactivate: deactivateManagedRelayAuthentication,
   detach: deactivateManagedRelayAuthentication,
   cleanUp: cleanUpManagedRelayAccount,
   activate: ({ source, accountId }) =>
-    activateManagedRelayAuthentication(accountId, clerkTokenReader(source)),
+    activateManagedRelayAuthentication(
+      accountId,
+      "session" in source ? clerkTokenReader(source) : () => getDevDesktopToken(accountId),
+    ),
 });
 
 export function ManagedRelayAuthProvider({ children }: { readonly children: ReactNode }) {
@@ -69,6 +79,12 @@ export function ManagedRelayAuthProvider({ children }: { readonly children: Reac
   // account service observes it for as long as this provider is mounted.
   const clerk = useClerk();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches the Clerk instance to the managed relay account service for the provider's lifetime
-  useEffect(() => managedRelayAccountService.attach(clerk), [clerk]);
+  useEffect(
+    () =>
+      managedRelayAccountService.attach(
+        isDevDesktopAuthAvailable() ? devDesktopAccountSource : clerk,
+      ),
+    [clerk],
+  );
   return children;
 }

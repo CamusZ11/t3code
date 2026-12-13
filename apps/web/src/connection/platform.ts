@@ -1,3 +1,4 @@
+import { isDevDesktopAuthAvailable } from "../cloud/devDesktopAuth";
 import { msg } from "gt-react";
 import {
   ClientCapabilities,
@@ -410,6 +411,7 @@ const layerCapabilities = Layer.effectContext(
       metadata: currentClientMetadata(),
     });
     const cloudSession = ClientCapabilities.CloudSession.of({
+      discoveryOnly: isDevDesktopAuthAvailable(),
       identity: Effect.sync(() =>
         Option.fromNullishOr(appAtomRegistry.get(managedRelaySessionAtom)),
       ),

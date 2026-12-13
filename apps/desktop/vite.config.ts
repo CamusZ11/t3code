@@ -1,5 +1,6 @@
 import "vite-plus/test/config";
-import * as NodeOS from "node:os";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- The pack callback owns the forked supervisor and its IPC channel outside the app runtime.
+import * as NodeChildProcess from "node:child_process";
 
 import type { DesktopBridge } from "@t3tools/contracts";
 import { defaultInclude, defineConfig } from "vite-plus";
@@ -15,13 +16,23 @@ const domTests = ["src/preview/PickPreload.test.ts"];
 const isMainProcessExternal = (id: string) =>
   id === "electron" || id.startsWith("electron/") || isDesktopRuntimeExternalDependency(id);
 const shouldLaunchElectronAfterPack = process.env.T3CODE_DESKTOP_DEV === "1";
-// tsdown runs onSuccess through a shell. dash forks instead of exec'ing the last command, which
-// would leave an `sh` between `vp pack` and the supervisor and hide `vp pack` dying from it.
-const devElectronCommand =
-  // oxlint-disable-next-line t3code/no-global-process-runtime -- Build config has no Effect runtime.
-  NodeOS.platform() === "win32"
-    ? "node scripts/dev-electron.mjs"
-    : "exec node scripts/dev-electron.mjs";
+// A string onSuccess kills the whole child tree on each rebuild. Keep one supervisor
+// per pack process across config reloads and let its bundle watcher restart Electron.
+const devRuntime = globalThis as { t3DesktopSupervisor?: NodeChildProcess.ChildProcess };
+function startDevElectron({ cwd }: { cwd: string }) {
+  if (devRuntime.t3DesktopSupervisor) return;
+  const child = NodeChildProcess.fork("scripts/dev-electron.mjs", [], {
+    cwd,
+    stdio: "inherit",
+    execArgv: [],
+  });
+  child.unref();
+  child.channel?.unref();
+  devRuntime.t3DesktopSupervisor = child;
+  child.once("close", () => {
+    delete devRuntime.t3DesktopSupervisor;
+  });
+}
 const clerkPublishableKey = repoEnv.T3CODE_CLERK_PUBLISHABLE_KEY?.trim();
 const clerkJwtTemplate = repoEnv.T3CODE_CLERK_JWT_TEMPLATE?.trim();
 const relayUrl = repoEnv.T3CODE_RELAY_URL?.trim();
@@ -30,6 +41,9 @@ const connectConfig: DesktopBridge["connectConfig"] =
     ? { clerkPublishableKey, clerkJwtTemplate, relayUrl }
     : null;
 const publicConfigDefine = {
+  __T3CODE_BUILD_CLERK_CLI_OAUTH_CLIENT_ID__: JSON.stringify(
+    repoEnv.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID?.trim() ?? "",
+  ),
   __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: JSON.stringify(clerkPublishableKey ?? ""),
   __T3CODE_BUILD_CONNECT_CONFIG__: JSON.stringify(connectConfig),
 };
@@ -117,7 +131,7 @@ export default defineConfig({
         neverBundle: isMainProcessExternal,
         onlyBundle: false,
       },
-      ...(shouldLaunchElectronAfterPack ? { onSuccess: devElectronCommand } : {}),
+      ...(shouldLaunchElectronAfterPack ? { onSuccess: startDevElectron } : {}),
     },
     {
       format: "cjs",

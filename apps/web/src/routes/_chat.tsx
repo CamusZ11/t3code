@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useMatches } from "@tanstack/react-router";
 
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
@@ -11,21 +11,33 @@ import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
-  const { shownTarget, modalOpen } = useShownThreadRouteTarget();
+  const workspacePage = useMatches({
+    select: (matches) =>
+      matches.some(
+        (match) =>
+          match.pathname === "/flowcontext" ||
+          match.pathname === "/project-center" ||
+          match.pathname === "/skills" ||
+          match.pathname === "/credentials" ||
+          match.pathname === "/project-instructions",
+      ),
+  });
+  const { shownTarget, modalOpen } = useShownThreadRouteTarget(workspacePage);
+  const background = modalOpen || workspacePage;
   return (
     <>
-      {shownTarget?.kind === "server" && !modalOpen ? (
+      {shownTarget?.kind === "server" && !background ? (
         <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
       ) : null}
       {shownTarget ? (
-        <ThreadRouteView target={shownTarget} background={modalOpen} />
+        <ThreadRouteView target={shownTarget} background={background} parked={workspacePage} />
       ) : modalOpen ? (
         <SidebarInset className="h-dvh" />
       ) : (
         <Outlet />
       )}
-      {modalOpen ? <Outlet /> : null}
-      <GlobalVoiceInputIndicator hidden={modalOpen} />
+      {modalOpen || (workspacePage && shownTarget) ? <Outlet /> : null}
+      <GlobalVoiceInputIndicator hidden={background} />
     </>
   );
 }

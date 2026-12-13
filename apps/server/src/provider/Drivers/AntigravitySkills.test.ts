@@ -30,6 +30,45 @@ const makeWorkspace = Effect.fn("makeWorkspace")(function* () {
 });
 
 it.layer(NodeServices.layer)("discoverAntigravitySkills", (it) => {
+  it.effect("reads ~/.agents as user skills and prefers same-name Gemini skills", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const input = yield* makeWorkspace();
+      const nested = { ...input, cwd: path.join(input.userHome, "AI", "Projects", "Something") };
+      const skillPath = yield* writeSkill(
+        path.join(input.userHome, ".gemini", "config", "skills", "review"),
+        "---\nname: review\ndescription: Review changes.\n---\n",
+      );
+      const sharedRoot = path.join(input.userHome, ".agents", "skills");
+      const sharedPath = yield* writeSkill(
+        path.join(sharedRoot, "shared"),
+        "---\nname: shared\n---\n",
+      );
+      yield* writeSkill(path.join(sharedRoot, "review"), "---\nname: review\n---\n");
+
+      assert.deepEqual(yield* discoverAntigravitySkills(nested), [
+        {
+          name: "review",
+          description: "Review changes.",
+          path: skillPath,
+          scope: "user",
+          enabled: true,
+        },
+        { name: "shared", path: sharedPath, scope: "user", enabled: true },
+      ]);
+      assert.deepEqual(
+        (yield* discoverAntigravitySkills({ ...input, cwd: input.userHome })).map((skill) => [
+          skill.name,
+          skill.scope,
+        ]),
+        [
+          ["review", "user"],
+          ["shared", "user"],
+        ],
+      );
+    }),
+  );
+
   it.effect("reads skill names, descriptions and paths from the current native roots", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
@@ -179,6 +218,14 @@ it.layer(NodeServices.layer)("discoverAntigravitySkills", (it) => {
             scope: "project",
             enabled: true,
           },
+        ]);
+        const sharedRoot = path.join(input.userHome, ".agents", "skills");
+        yield* fileSystem.makeDirectory(sharedRoot, { recursive: true });
+        yield* fileSystem.remove(linkedDirectory);
+        const sharedLink = path.join(sharedRoot, "review");
+        yield* fileSystem.symlink(sourceDirectory, sharedLink);
+        assert.deepEqual(yield* discoverAntigravitySkills(input), [
+          { name: "review", path: path.join(sharedLink, "SKILL.md"), scope: "user", enabled: true },
         ]);
       }),
   );

@@ -85,8 +85,12 @@ function lockBackgroundScroll(popup: HTMLElement | null) {
   };
 }
 
-/** What a docked effort column needs from its picker: the model it serves. */
-export const DockedPickerContext = createContext<{ modelLabel: string }>({ modelLabel: "" });
+/** What a docked effort column needs from its picker: the model it serves and close hooks. */
+export const DockedPickerContext = createContext<{
+  modelLabel: string;
+  closePicker?: () => void;
+  closeIfHoverOpened?: () => void;
+}>({ modelLabel: "" });
 
 export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   environmentId: EnvironmentId | null;
@@ -130,10 +134,15 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
    */
   effortColumn?: ReactNode;
   footer?: ReactNode;
+  /** Opens on pointer hover (desktop) and closes immediately after a single model or effort pick. */
+  hoverOpen?: boolean;
 }) {
   const composerFloatingLayerProps = useComposerMenuProps();
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
+  const [openedByHover, setOpenedByHover] = useState(false);
   const isMenuOpen = props.open ?? uncontrolledIsMenuOpen;
+  const hoverOpenTimerRef = useRef<number | null>(null);
+  const hoverCloseTimerRef = useRef<number | null>(null);
   const registry = useContext(RegistryContext);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
@@ -187,11 +196,40 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const showInstanceBadge =
     activeEntry !== null && shouldShowInstanceBadge(activeEntry, props.instanceEntries);
 
+  const clearHoverTimers = () => {
+    if (hoverOpenTimerRef.current !== null) {
+      window.clearTimeout(hoverOpenTimerRef.current);
+      hoverOpenTimerRef.current = null;
+    }
+    if (hoverCloseTimerRef.current !== null) {
+      window.clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  };
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears pending hover timers on unmount
+  useEffect(() => () => clearHoverTimers(), []);
+
   const setIsMenuOpen = (open: boolean) => {
+    if (!open) {
+      clearHoverTimers();
+      setOpenedByHover(false);
+    }
     props.onOpenChange?.(open);
     if (props.open === undefined) {
       setUncontrolledIsMenuOpen(open);
     }
+  };
+
+  const scheduleHoverClose = () => {
+    if (hoverCloseTimerRef.current !== null) {
+      window.clearTimeout(hoverCloseTimerRef.current);
+    }
+    hoverCloseTimerRef.current = window.setTimeout(() => {
+      hoverCloseTimerRef.current = null;
+      if (popupRef.current?.querySelector("[data-popup-open]") !== null) return;
+      setIsMenuOpen(false);
+    }, 220);
   };
 
   /**
@@ -227,7 +265,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const handleInstanceModelChange = (instanceId: ProviderInstanceId, model: string) => {
     if (props.disabled) return;
     props.onInstanceModelChange(instanceId, model);
-    if (!docked) {
+    if (!docked || openedByHover) {
       setIsMenuOpen(false);
       return;
     }
@@ -380,8 +418,66 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             size={size}
             data-chat-provider-model-picker="true"
             data-composer-shortcut={props.triggerShortcuts}
+            onPointerEnter={(event) => {
+              if (
+                !props.hoverOpen ||
+                isCoarsePointer ||
+                props.disabled ||
+                event.pointerType === "touch"
+              ) {
+                return;
+              }
+              if (hoverCloseTimerRef.current !== null) {
+                window.clearTimeout(hoverCloseTimerRef.current);
+                hoverCloseTimerRef.current = null;
+              }
+              if (!isMenuOpen && hoverOpenTimerRef.current === null) {
+                hoverOpenTimerRef.current = window.setTimeout(() => {
+                  hoverOpenTimerRef.current = null;
+                  setOpenedByHover(true);
+                  setIsMenuOpen(true);
+                }, 140);
+              }
+            }}
+            onPointerLeave={(event) => {
+              if (hoverOpenTimerRef.current !== null) {
+                window.clearTimeout(hoverOpenTimerRef.current);
+                hoverOpenTimerRef.current = null;
+              }
+              if (!props.hoverOpen || !isMenuOpen || !openedByHover) return;
+              if (
+                event.relatedTarget instanceof Node &&
+                popupRef.current?.contains(event.relatedTarget)
+              ) {
+                return;
+              }
+              scheduleHoverClose();
+            }}
+            onPointerDown={() => {
+              if (hoverOpenTimerRef.current !== null) {
+                window.clearTimeout(hoverOpenTimerRef.current);
+                hoverOpenTimerRef.current = null;
+              }
+            }}
             onClick={(event) => {
-              if (!isMenuOpen || !docked) return;
+              if (hoverOpenTimerRef.current !== null) {
+                window.clearTimeout(hoverOpenTimerRef.current);
+                hoverOpenTimerRef.current = null;
+              }
+              if (!isMenuOpen) return;
+              if (openedByHover) {
+                // Clicking a hover-opened trigger pins it open and moves focus to search.
+                (
+                  event as typeof event & { preventBaseUIHandler?: () => void }
+                ).preventBaseUIHandler?.();
+                clearHoverTimers();
+                setOpenedByHover(false);
+                window.requestAnimationFrame(() => {
+                  if (!isCoarsePointer) searchInputRef.current?.focus();
+                });
+                return;
+              }
+              if (!docked) return;
               const target = takeOpenTarget(triggerRef.current);
               if (!target) return;
               // A shortcut aimed at the open picker moves within it instead of closing it.
@@ -480,7 +576,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             unlock?.();
           };
         }}
-        initialFocus={isCoarsePointer ? popupRef : searchInputRef}
+        initialFocus={openedByHover ? false : isCoarsePointer ? popupRef : searchInputRef}
         align={props.popupAlign ?? "start"}
         // Docked, the popup opens above the composer and slides over it when that space is short,
         // so a short window gets its full height (Floating UI sizes to the viewport) instead of a sliver.
@@ -490,9 +586,42 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         className="before:hidden"
         padding="none"
         touchBackdrop
+        onPointerEnter={() => {
+          if (hoverCloseTimerRef.current !== null) {
+            window.clearTimeout(hoverCloseTimerRef.current);
+            hoverCloseTimerRef.current = null;
+          }
+        }}
+        onPointerLeave={(event) => {
+          if (!props.hoverOpen || !isMenuOpen || !openedByHover) return;
+          if (
+            event.relatedTarget instanceof Node &&
+            triggerRef.current?.contains(event.relatedTarget)
+          ) {
+            return;
+          }
+          if (popupRef.current?.querySelector("[data-popup-open]") !== null) {
+            return;
+          }
+          scheduleHoverClose();
+        }}
+        onKeyDownCapture={(event) => {
+          if (openedByHover && event.key !== "Escape") {
+            clearHoverTimers();
+            setOpenedByHover(false);
+          }
+        }}
       >
         {props.effortColumn ? (
-          <DockedPickerContext value={{ modelLabel: triggerTitle }}>
+          <DockedPickerContext
+            value={{
+              modelLabel: triggerTitle,
+              closePicker: () => setIsMenuOpen(false),
+              closeIfHoverOpened: () => {
+                if (openedByHover) setIsMenuOpen(false);
+              },
+            }}
+          >
             <div className="flex max-h-(--available-height) flex-col">
               {/* One fixed height, so a model with more options never resizes the popup. Short
                   windows shrink it and keep the footer. */}

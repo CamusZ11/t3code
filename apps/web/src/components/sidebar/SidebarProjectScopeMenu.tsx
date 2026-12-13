@@ -2,6 +2,7 @@ import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type {
   EnvironmentId,
+  ScopedProjectRef,
   EnvironmentMachineKind,
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
@@ -19,7 +20,8 @@ import {
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { shortcutLabelForCommand } from "~/keybindings";
-import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import type { SidebarProjectScope, SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
 import { ProjectRowActions } from "../ProjectComboboxRow";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
@@ -37,11 +39,12 @@ import {
   ComboboxTrigger,
 } from "../ui/combobox";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
+import { ProjectToolButtons } from "./ProjectToolButtons";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
 const ALL_PROJECTS_SCOPE_VALUE = "all";
 
-const EMPTY_PROJECT_GROUP_MAP: ReadonlyMap<string, SidebarProjectSnapshot> = new Map();
+const EMPTY_PROJECT_SCOPE_MAP: ReadonlyMap<string, SidebarProjectScope> = new Map();
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 function identityKey(value: string) {
@@ -65,7 +68,8 @@ function ProjectScopeRowIcon(props: {
 }
 
 export interface SidebarProjectScopeMenuProps {
-  readonly scopeGroups: readonly SidebarProjectSnapshot[];
+  readonly projectScopes: readonly SidebarProjectScope[];
+  readonly environmentLabelById: ReadonlyMap<EnvironmentId, string>;
   readonly scopedProjectGroups: readonly SidebarProjectSnapshot[];
   readonly projectScopeKeys: readonly string[];
   readonly showProjectEnvironments: boolean;
@@ -74,7 +78,10 @@ export interface SidebarProjectScopeMenuProps {
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly onSetProjectScopeKeys: (keys: readonly string[]) => void;
   readonly onToggleProjectScopeKey: (key: string) => void;
-  readonly onOpenProjectSettings: (projectGroup: SidebarProjectSnapshot) => void;
+  readonly onOpenProjectSettings: (
+    projectGroup: SidebarProjectSnapshot,
+    projectRef: ScopedProjectRef,
+  ) => void;
   readonly onOpenAddProject: () => void;
 }
 
@@ -83,7 +90,8 @@ export interface SidebarProjectScopeMenuProps {
  * list work out of `Sidebar` so opening or filtering never re-renders thread rows.
  */
 export function SidebarProjectScopeMenu({
-  scopeGroups,
+  projectScopes,
+  environmentLabelById,
   scopedProjectGroups,
   projectScopeKeys,
   showProjectEnvironments,
@@ -113,11 +121,11 @@ export function SidebarProjectScopeMenu({
   const baseKeys: readonly string[] = [
     ADD_PROJECT_SCOPE_ITEM_VALUE,
     ALL_PROJECTS_SCOPE_VALUE,
-    ...scopeGroups.map((project) => project.projectKey),
+    ...projectScopes.map((scope) => scope.key),
   ];
-  const projectGroupByScopeKey: ReadonlyMap<string, SidebarProjectSnapshot> = hasPopupContent
-    ? new Map(scopeGroups.map((project) => [project.projectKey, project] as const))
-    : EMPTY_PROJECT_GROUP_MAP;
+  const projectScopeByKey: ReadonlyMap<string, SidebarProjectScope> = hasPopupContent
+    ? new Map(projectScopes.map((scope) => [scope.key, scope] as const))
+    : EMPTY_PROJECT_SCOPE_MAP;
 
   // Pinning from a row keeps rows in place while the menu is open.
   const orderedKeys = useOrderWhileOpen(baseKeys, identityKey, hasPopupContent);
@@ -143,7 +151,7 @@ export function SidebarProjectScopeMenu({
           if (key === ALL_PROJECTS_SCOPE_VALUE || key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
             return false;
           }
-          const project = projectGroupByScopeKey.get(key);
+          const project = projectScopeByKey.get(key)?.group;
           return (
             project !== undefined &&
             baseFilter.contains(project.displayName.normalize("NFC"), normalizedQuery)
@@ -153,23 +161,30 @@ export function SidebarProjectScopeMenu({
   const labelForKey = (key: string) => {
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) return gt`Add project`;
     if (key === ALL_PROJECTS_SCOPE_VALUE) return gt`All projects`;
-    return projectGroupByScopeKey.get(key)?.displayName ?? key;
+    return projectScopeByKey.get(key)?.group?.displayName ?? key;
   };
 
   const pinShortcutLabel = hasPopupContent
     ? shortcutLabelForCommand(keybindings, "thread.pin")
     : null;
 
-  const handleProjectSettings = (
-    event: ReactMouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLInputElement>,
-    projectGroup: SidebarProjectSnapshot,
-  ) => {
-    event.preventDefault();
-    event.stopPropagation();
+  const closeMenuForProjectAction = () => {
     suppressNextScopeChangeRef.current = true;
     combobox.clearHighlight();
     dispatchMenu({ type: "project-settings-opened" });
-    onOpenProjectSettings(projectGroup);
+  };
+
+  const handleProjectSettings = (
+    event: ReactMouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLInputElement>,
+    scope: SidebarProjectScope,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeMenuForProjectAction();
+    onOpenProjectSettings(
+      scope.group,
+      scopeProjectRef(scope.project.environmentId, scope.project.id),
+    );
   };
 
   const commitKeySelection = (key: string) => {
@@ -191,7 +206,8 @@ export function SidebarProjectScopeMenu({
     primaryEnvironmentId,
     environmentMachineById,
     pinShortcutLabel,
-    scopeGroups,
+    projectScopes,
+    environmentLabelById,
   };
 
   return (
@@ -300,7 +316,8 @@ export function SidebarProjectScopeMenu({
               return;
             }
             const scopeKey = combobox.getHighlightedKey();
-            const project = scopeKey ? projectGroupByScopeKey.get(scopeKey) : null;
+            const scope = scopeKey ? projectScopeByKey.get(scopeKey) : null;
+            const project = scope?.group;
             // The thread pin shortcut pins the highlighted project here.
             if (
               project &&
@@ -314,15 +331,15 @@ export function SidebarProjectScopeMenu({
             }
             if (event.ctrlKey || event.altKey || event.metaKey) return;
             if (event.shiftKey && event.key === "Enter") {
-              if (!project) return;
+              if (!scope) return;
               event.preventDefault();
-              onToggleProjectScopeKey(project.projectKey);
+              onToggleProjectScopeKey(scope.key);
               return;
             }
             if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) {
               return;
             }
-            if (project) handleProjectSettings(event, project);
+            if (scope) handleProjectSettings(event, scope);
           }}
           onChange={(event) => {
             dispatchMenu({
@@ -360,11 +377,17 @@ export function SidebarProjectScopeMenu({
                 </ComboboxItem>
               );
             }
-            const project = projectGroupByScopeKey.get(key) ?? null;
+            const scope = projectScopeByKey.get(key);
+            const project = scope?.group;
+            const member = scope?.project;
+            const environmentLabel = member
+              ? (environmentLabelById.get(member.environmentId) ?? member.environmentId)
+              : undefined;
+            const previousMember = projectScopeByKey.get(filteredKeys[index - 1] ?? "")?.project;
             const isSelected = project
               ? projectScopeKeySet.has(key)
               : projectScopeKeys.length === 0;
-            return (
+            const item = (
               <ComboboxItem
                 key={key}
                 index={index}
@@ -376,14 +399,14 @@ export function SidebarProjectScopeMenu({
                 // The icon badge marks selection; Base UI's single value would shade one row.
                 data-selected={undefined}
                 onContextMenu={(event) => {
-                  if (project) handleProjectSettings(event, project);
+                  if (scope) handleProjectSettings(event, scope);
                 }}
               >
                 <ProjectScopeRowIcon isSelected={isSelected}>
-                  {project ? (
+                  {project && member ? (
                     <ProjectFavicon
-                      project={project}
-                      fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
+                      project={member}
+                      fallbackProjects={groupIconFallbacks(project.memberProjects, member)}
                       className="size-4 shrink-0"
                       defer
                     />
@@ -404,39 +427,57 @@ export function SidebarProjectScopeMenu({
                     machineByEnvironmentId={environmentMachineById}
                   />
                 ) : null}
-                {project ? (
-                  <ProjectRowActions
-                    pin={
-                      canPinProjectGroup(project) ? (
-                        <ProjectPinButton
-                          name={project.displayName}
-                          pinned={project.pinned}
-                          shortcutLabel={pinShortcutLabel}
-                          onToggle={() => toggleProjectGroupPin(project)}
-                        />
-                      ) : null
-                    }
-                    settings={
-                      <Button
-                        size="icon-xs"
-                        variant="ghost-muted"
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        title={gt`Project settings for ${{ project: project.displayName }}`}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                          handleProjectSettings(event, project);
-                        }}
-                      >
-                        <SettingsIcon className="size-3.5" />
-                      </Button>
-                    }
-                  />
+                {project && scope && member ? (
+                  <>
+                    <ProjectToolButtons
+                      group={{ displayName: project.displayName, memberProjects: [member] }}
+                      rowId={key}
+                      onNavigate={closeMenuForProjectAction}
+                    />
+                    <ProjectRowActions
+                      pin={
+                        canPinProjectGroup(project) ? (
+                          <ProjectPinButton
+                            name={project.displayName}
+                            pinned={project.pinned}
+                            shortcutLabel={pinShortcutLabel}
+                            onToggle={() => toggleProjectGroupPin(project)}
+                          />
+                        ) : null
+                      }
+                      settings={
+                        <Button
+                          size="icon-xs"
+                          variant="ghost-muted"
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          title={gt`Project settings for ${{ project: project.displayName }}`}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            handleProjectSettings(event, scope);
+                          }}
+                        >
+                          <SettingsIcon className="size-3.5" />
+                        </Button>
+                      }
+                    />
+                  </>
                 ) : (
                   // Keeps "All projects" as tall as the project rows.
                   <span className="ml-auto size-7 shrink-0 sm:size-6" />
                 )}
               </ComboboxItem>
+            );
+            if (!showProjectEnvironments || !member || !environmentLabel) return item;
+            return (
+              <div role="group" aria-label={environmentLabel}>
+                {previousMember?.environmentId !== member.environmentId ? (
+                  <div className="px-2 py-1 text-xs text-muted-foreground" aria-hidden>
+                    {environmentLabel}
+                  </div>
+                ) : null}
+                {item}
+              </div>
             );
           }}
         />

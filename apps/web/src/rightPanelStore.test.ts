@@ -528,6 +528,111 @@ describe("rightPanelStore", () => {
     });
   });
 
+  it("switches to a tab that already shows the folder instead of replacing it", () => {
+    const store = useRightPanelStore.getState();
+    store.openFile(refA, "apps");
+    store.openFile(refA, "apps/web/src", 12);
+
+    store.navigateFolder(refA, "file:apps/web/src", "apps", "apps/web/src");
+    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(state.activeSurfaceId).toBe("file:apps");
+    expect(state.surfaces).toEqual([
+      {
+        id: "file:apps",
+        kind: "file",
+        relativePath: "apps",
+        revealLine: null,
+        revealRequestId: expect.any(Number),
+      },
+    ]);
+  });
+
+  it("keeps a file's tab when walking up from it, and comes back to it", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.openFile(refA, "src/app.ts", 40);
+    const file = state().surfaces[0];
+
+    store.navigateFolder(refA, "file:src/app.ts", "src", "src/app.ts", true);
+    expect(state().activeSurfaceId).toBe("file:src");
+    expect(state().surfaces).toEqual([
+      file,
+      expect.objectContaining({ id: "file:src", folderTrail: "src/app.ts" }),
+    ]);
+
+    store.navigateFolder(refA, "file:src", "src/app.ts", "src/app.ts");
+    expect(state().activeSurfaceId).toBe("file:src/app.ts");
+    expect(state().surfaces).toEqual([file]);
+  });
+
+  // regression: #15045 breadcrumb navigation from a closed tab must not resurrect it
+  it("ignores navigation from a tab that was closed", () => {
+    const store = useRightPanelStore.getState();
+    store.openFile(refA, "apps");
+    const before = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.navigateFolder(refA, "file:gone", "", "gone");
+    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toBe(
+      before,
+    );
+  });
+
+  it.each([
+    "notes.md",
+    "NOTES.MD",
+    "notes.mdx",
+    "notes.markdown",
+    "notes.mdown",
+    "notes.mkd",
+    "index.html",
+    "INDEX.HTML",
+    "index.htm",
+    "INDEX.HTM",
+  ])("maximizes %s when opened and reopened after restoring the panel", (path) => {
+    const store = useRightPanelStore.getState();
+    const panel = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.openFile(refA, "src/index.ts");
+    expect(panel().maximized).toBeUndefined();
+    store.openFile(refA, path, 12);
+    expect(panel().maximized).toBe(true);
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refB).maximized,
+    ).toBeUndefined();
+    store.setMaximized(refA, false);
+    expect(panel().maximized).toBeUndefined();
+    store.openFile(refA, path);
+    expect(panel().maximized).toBe(true);
+  });
+
+  it.each(["notes.md", "index.html", "INDEX.HTML", "index.htm", "INDEX.HTM"])(
+    "maximizes %s attachments while preserving the restore control",
+    (name) => {
+      const store = useRightPanelStore.getState();
+      store.openAttachment(refA, {
+        type: "file",
+        id: "notes",
+        name,
+        mimeType: "text/plain",
+        sizeBytes: 42,
+      });
+      expect(
+        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).maximized,
+      ).toBe(true);
+      store.setMaximized(refA, false);
+      store.openAttachment(refA, {
+        type: "file",
+        id: "report",
+        name: "report.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 42,
+      });
+      expect(
+        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).maximized,
+      ).toBeUndefined();
+    },
+  );
+
   it("replaces the standalone explorer with peer file surfaces", () => {
     useRightPanelStore.getState().open(refA, "files");
     useRightPanelStore.getState().openFile(refA, "src/index.ts");
@@ -537,6 +642,7 @@ describe("rightPanelStore", () => {
     expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
       isOpen: true,
       activeSurfaceId: "file:README.md",
+      maximized: true,
       surfaces: [
         {
           id: "file:src/index.ts",
@@ -749,6 +855,59 @@ describe("rightPanelStore", () => {
           relativePath: "src/index.ts",
           revealLine: null,
           revealRequestId: expect.any(Number),
+        },
+      ],
+    });
+  });
+
+  it("removes persisted file surfaces when their workspace no longer exists", () => {
+    useRightPanelStore.getState().openFile(refA, "src/index.ts");
+    useRightPanelStore.getState().open(refA, "device");
+    useRightPanelStore.getState().openFile(refA, "README.md");
+
+    useRightPanelStore.getState().reconcileFileSurfaces(refA, false);
+
+    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+      isOpen: true,
+      activeSurfaceId: "device",
+      surfaces: [{ id: "device", kind: "device" }],
+      maximized: true,
+    });
+
+    useRightPanelStore.getState().openFile(refB, "conductor.json");
+    useRightPanelStore.getState().reconcileFileSurfaces(refB, false);
+    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refB)).toEqual({
+      isOpen: false,
+      activeSurfaceId: null,
+      surfaces: [],
+    });
+  });
+
+  it("keeps attachment previews when their workspace is unavailable", () => {
+    const attachment = {
+      type: "file" as const,
+      id: "thread-A-attachment-pdf",
+      name: "report.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 42,
+    };
+    useRightPanelStore.getState().openFile(refA, "README.md");
+    useRightPanelStore.getState().openAttachment(refA, attachment);
+
+    useRightPanelStore.getState().reconcileFileSurfaces(refA, false);
+
+    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+      isOpen: true,
+      activeSurfaceId: "attachment:thread-A-attachment-pdf",
+      maximized: true,
+      surfaces: [
+        {
+          id: "attachment:thread-A-attachment-pdf",
+          kind: "file",
+          relativePath: "report.pdf",
+          revealLine: null,
+          revealRequestId: 0,
+          attachment,
         },
       ],
     });

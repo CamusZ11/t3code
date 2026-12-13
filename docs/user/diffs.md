@@ -19,12 +19,16 @@ In [multi-repo projects](./multi-repo-projects.md), use the repository picker be
 
 Open files from agent file links, the file picker, or the Diff pane to read or edit them beside the conversation (editing over a remote connection requires `filesystem:write`).
 
+On web and desktop, open a writable Markdown file and type directly in the formatted document. Select text for formatting options, or type Markdown shortcuts such as `## ` for a heading and `- ` for a list. Changes save automatically. Some syntax, including footnotes and HTML, stays editable as plain Markdown.
+
+Links to a specific line open the source at that line. Choose **Edit Markdown** to return to the formatted document.
+
 - Supports syntax-highlighted code/JSON, rendered and raw views for Markdown, HTML, CSV, and TSV, PDF previews, and ZIP browsing. Large files open automatically when the app and environment run on the same machine. If a remote file exceeds the preview download limit, select **Load anyway**.
 - Files outside the workspace open read-only.
 
 ## Inline review comments
 
-Select lines in any diff or workspace file to leave a review comment. Comments attach to your composer as inline context chips so you can collect feedback across multiple files and send it to the agent in one message.
+Select lines in a diff or a workspace file’s source view to leave a review comment. Comments attach to your composer as inline context chips so you can collect feedback across multiple files and send it to the agent in one message.
 
 ## Diff settings
 

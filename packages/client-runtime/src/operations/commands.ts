@@ -18,6 +18,9 @@ import {
   type OrchestrationV2GetThreadProjectionInput,
   type PlanId,
   type ProjectId,
+  type ProjectCenterMetadata,
+  type ProjectCenterPatch,
+  type ProjectMutation,
   type ProjectIconOverride,
   type ProjectScript,
   type ProjectTrackedFolder,
@@ -70,6 +73,7 @@ export interface CreateProjectInput extends CommandMetadata {
   readonly defaultModelSelection?: ModelSelection | null;
   readonly scripts?: ReadonlyArray<ProjectScript>;
   readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
+  readonly center?: ProjectCenterMetadata;
 }
 
 export interface UpdateProjectInput extends CommandMetadata {
@@ -89,6 +93,7 @@ export interface UpdateProjectInput extends CommandMetadata {
   readonly untrackFolders?: ReadonlyArray<string>;
   readonly pinned?: boolean;
   readonly archived?: boolean;
+  readonly center?: ProjectCenterPatch;
 }
 
 export interface DeleteProjectInput extends CommandMetadata {
@@ -471,36 +476,7 @@ const persistAttachments = Effect.fn("EnvironmentCommands.persistAttachments")(f
 });
 
 const mutateProject = Effect.fn("EnvironmentCommands.mutateProject")(function* (
-  mutation:
-    | {
-        readonly type: "project.create";
-        readonly commandId: CommandId;
-        readonly projectId: ProjectId;
-        readonly title: string;
-        readonly workspaceRoot: string;
-        readonly createWorkspaceRootIfMissing?: boolean;
-        readonly defaultModelSelection?: ModelSelection | null;
-        readonly scripts?: ReadonlyArray<ProjectScript>;
-        readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
-      }
-    | {
-        readonly type: "project.update";
-        readonly commandId: CommandId;
-        readonly projectId: ProjectId;
-        readonly title?: string;
-        readonly workspaceRoot?: string;
-        readonly defaultModelSelection?: ModelSelection | null;
-        readonly scripts?: ReadonlyArray<ProjectScript>;
-        readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
-        readonly trackFolders?: ReadonlyArray<ProjectTrackedFolder>;
-        readonly untrackFolders?: ReadonlyArray<string>;
-      }
-    | {
-        readonly type: "project.delete";
-        readonly commandId: CommandId;
-        readonly projectId: ProjectId;
-        readonly force?: boolean;
-      },
+  mutation: ProjectMutation,
 ) {
   return yield* request(WS_METHODS.projectsMutate, mutation);
 });
@@ -522,6 +498,7 @@ export const createProject = Effect.fn("EnvironmentCommands.createProject")(func
       : { defaultModelSelection: input.defaultModelSelection }),
     ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
     ...(input.trackedFolders === undefined ? {} : { trackedFolders: input.trackedFolders }),
+    ...(input.center === undefined ? {} : { center: input.center }),
   });
 });
 
@@ -549,6 +526,7 @@ export const updateProject = Effect.fn("EnvironmentCommands.updateProject")(func
     ...(input.untrackFolders === undefined ? {} : { untrackFolders: input.untrackFolders }),
     ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
     ...(input.archived === undefined ? {} : { archived: input.archived }),
+    ...(input.center === undefined ? {} : { center: input.center }),
   });
 });
 

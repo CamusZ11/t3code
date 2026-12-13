@@ -20,7 +20,7 @@ test(
 
     await screen.getByRole("button", /^Agent See/).tap();
     await screen.getByRole("link", /^release\.md/).tap();
-    await screen.getByRole("button", "Show rendered markdown").tap();
+    await t3.openMarkdownPreview("release.md");
     await screen.getByText("Background for this release.", { exact: false }).waitFor();
     await app.screenshot("release-reference");
     await expect(screen.getByRole("link", "Release notes")).toBeVisible();

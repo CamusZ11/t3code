@@ -56,6 +56,7 @@ import {
   latestProviderVersionCacheKeys,
 } from "@t3tools/provider-core/server/maintenanceResolver";
 import type { ProviderSnapshotSource } from "./builtInProviderCatalog.ts";
+import { makeWorkspaceSkillWatcher } from "./WorkspaceSkillWatcher.ts";
 
 export type ProviderMaintenanceActionKind = "update";
 
@@ -612,10 +613,20 @@ export const layer = Layer.effect(
     const workspaceRefreshesRef = yield* Ref.make<
       ReadonlyMap<ProviderInstance, ReadonlyMap<string, Deferred.Deferred<void>>>
     >(new Map());
+    const mappedWorkspacePaths = new WeakMap<ProviderInstance, Map<string, string>>();
     const workspaceRescans = yield* Queue.unbounded<{
       readonly instance: ProviderInstance;
       readonly cwd: string;
     }>();
+    const skillChangeEvents = yield* Queue.unbounded<string | null>();
+    const workspaceSkillWatcher = yield* makeWorkspaceSkillWatcher({
+      onWorkspaceChange: (cwd) => {
+        Queue.offerUnsafe(skillChangeEvents, cwd);
+      },
+      onUserSkillsChange: () => {
+        Queue.offerUnsafe(skillChangeEvents, null);
+      },
+    });
     const maintenanceActionStatesRef = yield* Ref.make<
       ReadonlyMap<
         ProviderInstanceId,
@@ -1368,6 +1379,14 @@ export const layer = Layer.effect(
       if (input.rescan && (input.rescan !== instance || (!runningScan && !scannedFrom))) {
         return providers;
       }
+      const mappedPaths = mappedWorkspacePaths.get(instance) ?? new Map<string, string>();
+      const scanCwd = input.scanCwd ?? (input.rescan ? mappedPaths.get(input.cwd) : undefined) ?? input.cwd;
+      workspaceSkillWatcher.watchWorkspace(scanCwd);
+      if (!input.rescan) {
+        if (scanCwd === input.cwd) mappedPaths.delete(input.cwd);
+        else mappedPaths.set(input.cwd, scanCwd);
+        mappedWorkspacePaths.set(instance, mappedPaths);
+      }
       const token = yield* Deferred.make<void>();
       // A machine refresh can change this cwd's snapshot, so the scan publishes against the result.
       const refreshMachineSnapshot = input.fresh
@@ -1382,7 +1401,7 @@ export const layer = Layer.effect(
           )
         : Effect.succeed(scannedFrom);
       const runScan = refreshMachineSnapshot.pipe(
-        Effect.zipWith(snapshotForCwd(input.scanCwd ?? input.cwd), (scanBase, scopedSnapshot) => ({
+        Effect.zipWith(snapshotForCwd(scanCwd), (scanBase, scopedSnapshot) => ({
           scanBase,
           scopedSnapshot,
         })),
@@ -1464,6 +1483,22 @@ export const layer = Layer.effect(
       }
       return yield* Fiber.join(claim.scan);
     });
+    yield* Stream.runForEach(Stream.fromQueue(skillChangeEvents), (changedCwd) =>
+      Effect.gen(function* () {
+        const instances = yield* instanceRegistry.listInstances;
+        const providers = yield* Ref.get(providersRef);
+        for (const instance of instances) {
+          const provider = providers.find((p) => p.instanceId === instance.instanceId);
+          if (!provider?.enabled || !provider.workspaceSnapshots?.length) continue;
+          for (const snapshot of provider.workspaceSnapshots) {
+            const watchedCwd = mappedWorkspacePaths.get(instance)?.get(snapshot.cwd) ?? snapshot.cwd;
+            if (changedCwd === null || changedCwd === watchedCwd) {
+              yield* Queue.offer(workspaceRescans, { instance, cwd: snapshot.cwd });
+            }
+          }
+        }
+      }).pipe(Effect.ignoreCause({ log: true })),
+    ).pipe(Effect.forkScoped);
     yield* Stream.runForEach(Stream.fromQueue(workspaceRescans), ({ instance, cwd }) =>
       refreshWorkspaceSnapshot({ instanceId: instance.instanceId, cwd, rescan: instance }).pipe(
         Effect.ignoreCause({ log: true }),
