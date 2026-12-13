@@ -43,13 +43,14 @@ test(
         Effect.gen(function* () {
           const client = yield* rpcClient(T3_HOME, origin);
           const createdAt = DateTime.formatIso(yield* DateTime.now);
-          yield* client["projectClone.start"]({
+          const clone = yield* client["projectClone.start"]({
             projectId,
             title: name,
             createdAt,
             remoteUrl: `http://127.0.0.1:${address.port}/${name}.git`,
             destinationPath: `${project}/../${name}`,
           });
+          t3.trackProject(clone.projectId);
         }).pipe(Effect.scoped),
       );
       const response = await gitRequest.promise;
