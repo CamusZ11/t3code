@@ -11,7 +11,8 @@ test(
   "An open scheduled-task branch picker finds newly fetched refs",
   WEB,
   async ({ t3, app, screen }) => {
-    const project = await t3.project("demo");
+    const projectName = "Scheduled fetched refs";
+    const project = await t3.project(projectName);
     const upstream = `${project}-upstream.git`;
     const updater = `${project}-updater`;
     const git = (...args: string[]) => run("git", args, { cwd: project });
@@ -36,6 +37,8 @@ test(
 
     await t3.open("/settings/scheduled-tasks");
     await screen.getByRole("button", "New task").click();
+    await screen.getByRole("combobox", "Project", { exact: true }).tap();
+    await screen.getByRole("option", projectName, { exact: true }).tap();
     await screen.getByRole("combobox", "Base branch").tap();
     const search = screen.getByPlaceholder("Search refs...");
     await screen.getByRole("option", /^main\b/).waitFor();

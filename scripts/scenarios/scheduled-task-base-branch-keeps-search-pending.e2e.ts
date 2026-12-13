@@ -8,7 +8,8 @@ test(
   "The scheduled-task base picker waits for search results before reporting no refs",
   WEB,
   async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo");
+    const projectName = "Scheduled pending refs";
+    const project = await t3.project(projectName);
     const names = Array.from(
       { length: 110 },
       (_, index) => `feature-${String(index).padStart(3, "0")}`,
@@ -48,6 +49,8 @@ test(
     const newTask = screen.getByRole("button", "New task");
     await newTask.waitFor({ timeout: 60_000 });
     await newTask.click();
+    await screen.getByRole("combobox", "Project", { exact: true }).tap();
+    await screen.getByRole("option", projectName, { exact: true }).tap();
     await screen.getByRole("combobox", "Base branch").tap();
     const search = browser.locator('input[placeholder="Search refs..."]');
     await screen.getByRole("option", "feature-000").waitFor();
