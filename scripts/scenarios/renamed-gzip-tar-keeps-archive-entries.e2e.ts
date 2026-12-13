@@ -3,19 +3,28 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { runPromise, test, WEB } from "./t3.ts";
 
 test(
   "A gzip-compressed TAR still lists its files after being renamed to .gz",
   WEB,
   async ({ t3, app, browser, screen }) => {
+    const env = await runPromise(HostProcess.Environment);
     const temp = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gzip-tar-"));
     const bytes = (() => {
       try {
         NodeFS.writeFileSync(NodePath.join(temp, "notes.txt"), "Backup notes\n");
-        return NodeChildProcess.execFileSync("tar", ["-czf", "-", "notes.txt"], { cwd: temp });
+        const original = NodePath.join(temp, "backup.tar.gz");
+        const renamed = NodePath.join(temp, "backup.gz");
+        NodeChildProcess.execFileSync("tar", ["-czf", original, "notes.txt"], {
+          cwd: temp,
+          env: { ...env, COPYFILE_DISABLE: "1" },
+        });
+        NodeFS.renameSync(original, renamed);
+        return NodeFS.readFileSync(renamed);
       } finally {
         NodeFS.rmSync(temp, { recursive: true, force: true });
       }
