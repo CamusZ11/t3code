@@ -9,8 +9,10 @@ test(
     await t3.project("ᨠ᩠ᨠ Alpha");
     await t3.open();
 
-    // The monogram tile is aria-hidden, so it has no accessible role or name.
-    const monogram = browser.locator("[data-slot=project-monogram] text").first();
+    await browser.locator("[data-draft-project-trigger]").tap();
+    const monogram = browser.locator(
+      '[role="option"]:has-text("ᨠ᩠ᨠ Alpha") [data-slot="project-monogram"] text',
+    );
     await monogram.waitFor({ timeout: 120_000 });
     await app.screenshot("project-monogram");
     expect(await monogram.textContent()).toBe("ᨠ᩠ᨠA");

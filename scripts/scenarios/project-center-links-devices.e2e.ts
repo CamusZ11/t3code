@@ -22,6 +22,7 @@ test(
       await screen.getByRole("button", "More actions for Scenario").waitFor({ timeout: 60_000 });
       await app.open("/project-center");
       const local = screen.getByRole("button", "Local folder", { exact: true });
+      const localCard = browser.locator("article").filter({ hasText: "Local folder" });
       const other = screen.getByRole("button", "Other folder", { exact: true });
       const confirm = screen
         .getByRole("alertdialog")
@@ -34,9 +35,9 @@ test(
       await expect(dialog.getByRole("button", "Unlink folder")).toBeVisible();
       await app.screenshot("linked-folders");
       await browser.keyboard.press("Escape");
-      await screen.getByRole("button", "Project status: Planned").tap();
+      await localCard.getByRole("button", "Project status: Planned", { exact: true }).tap();
       await screen.getByRole("menuitem", "Completed").tap();
-      await expect(screen.getByRole("button", "Project status: Completed")).toBeVisible();
+      await expect(localCard.getByRole("button", "Project status: Completed")).toBeVisible();
       await browser.reload();
       await local.tap();
       await expect(dialog.getByRole("button", "Project status: Completed")).toBeVisible();

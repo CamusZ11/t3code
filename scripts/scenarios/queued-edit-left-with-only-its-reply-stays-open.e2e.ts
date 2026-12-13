@@ -12,7 +12,7 @@ test(
     await t3.open();
     const modelPicker = browser.locator("[data-chat-provider-model-picker-label]").first();
     await modelPicker.tap();
-    await expect(screen.getByRole("option", "Multi turn", { exact: false })).toBeVisible();
+    await expect(screen.getByRole("option", /^Multi turn\s*,\s*Replay \(dev\)/)).toBeVisible();
     await browser.keyboard.press("Escape");
     const thread = await t3.thread({
       project,
@@ -22,12 +22,12 @@ test(
     await t3.open(thread);
     // The long stream recording keeps its turn running, so the next message can queue.
     await modelPicker.tap();
-    await browser.keyboard.type("Long stream");
-    await browser.keyboard.press("Enter");
-    await browser.keyboard.press("Escape");
+    await screen.getByPlaceholder("Search models...").fill("Long stream");
+    await screen.getByRole("option", /^Long stream\s*,\s*Replay \(dev\)/).tap();
     const composer = screen.getByRole("textbox");
     await composer.pressSequentially("Keep going");
     await composer.press("Enter");
+    await expect(screen.getByRole("button", "Stop generation")).toBeVisible();
 
     await screen.getByRole("button", "Reply to this response").first().tap();
     await composer.pressSequentially("Please check the tests");

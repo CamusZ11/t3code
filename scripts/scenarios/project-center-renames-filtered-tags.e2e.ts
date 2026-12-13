@@ -30,7 +30,8 @@ test(
     await dialog.getByRole("textbox", "下一步").fill("确认本月仓储费用的统计口径");
     await dialog.getByRole("button", "保存更改").tap();
     await expect(dialog.getByText("确认本月仓储费用的统计口径")).toBeVisible();
-    await browser.keyboard.press("Escape");
+    await dialog.getByRole("button", "关闭", { exact: true }).tap();
+    await dialog.waitFor({ state: "hidden" });
     await tags.getByRole("button", "数据", { exact: true }).tap();
     await tags.getByRole("button", "报表", { exact: true }).tap();
     await tags.getByRole("button", "管理标签").tap();
