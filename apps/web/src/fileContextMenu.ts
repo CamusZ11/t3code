@@ -16,6 +16,7 @@ import {
 } from "~/components/preview/fileExplorerLabel";
 import { useEditorMenuIcons } from "./editorMenuIcons";
 import { readLocalApi } from "./localApi";
+import { canOpenObsidianPath, openInObsidian, openInObsidianLabel } from "./openInObsidian";
 import {
   openRemoteEditorUrl,
   useRemoteCapableEditors,
@@ -34,6 +35,7 @@ import type { MessageResolver } from "./i18n/messages";
 export type FileContextMenuAction =
   | "reveal-in-folder"
   | "open"
+  | "open-in-obsidian"
   /** Submenu parent; never the activated id. */
   | "open-with"
   | `editor:${EditorId}`;
@@ -72,6 +74,7 @@ export interface FileContextMenuCapabilities {
 
 function buildFileContextMenuItems(input: {
   readonly hasAbsolutePath: boolean;
+  readonly canOpenInObsidian: boolean;
   readonly capabilities: FileContextMenuCapabilities;
   readonly editorIcons: ReadonlyMap<EditorId, string>;
   readonly resolve: MessageResolver;
@@ -84,6 +87,9 @@ function buildFileContextMenuItems(input: {
       label: input.resolve(msg({ context: "verb, opens a file" })`Open`),
       icon: "pencil",
     });
+  }
+  if (input.canOpenInObsidian) {
+    items.push({ id: "open-in-obsidian", label: input.resolve(openInObsidianLabel) });
   }
   if (input.capabilities.revealLabel !== undefined) {
     items.push({
@@ -145,6 +151,19 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
 
   const editorFailureTitle = (editor: EditorId) =>
     resolve(msg`Could not open in ${{ editor: EDITOR_LABEL_BY_ID.get(editor) ?? editor }}`);
+  const canOpenInObsidian = (target: FileContextMenuTarget, absolutePath: string) =>
+    isLocalExec && target.isDirectory !== true && canOpenObsidianPath(absolutePath);
+
+  const buildItems = (target: FileContextMenuTarget) => {
+    const absolutePath = resolveFileContextMenuAbsolutePath(target);
+    return buildFileContextMenuItems({
+      hasAbsolutePath: absolutePath !== null,
+      canOpenInObsidian: absolutePath !== null && canOpenInObsidian(target, absolutePath),
+      capabilities,
+      editorIcons,
+      resolve,
+    });
+  };
 
   const activate = async (
     action: FileContextMenuAction,
@@ -152,6 +171,10 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
   ): Promise<void> => {
     const absolutePath = resolveFileContextMenuAbsolutePath(target);
     if (absolutePath === null || environmentId === null) return;
+    if (action === "open-in-obsidian") {
+      if (canOpenInObsidian(target, absolutePath)) await openInObsidian(absolutePath);
+      return;
+    }
 
     const reveal = action === "reveal-in-folder";
     const editor =
@@ -201,12 +224,7 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
     source?: ContextMenuSource,
   ): Promise<void> => {
     const api = readLocalApi();
-    const items = buildFileContextMenuItems({
-      hasAbsolutePath: resolveFileContextMenuAbsolutePath(target) !== null,
-      capabilities,
-      editorIcons,
-      resolve,
-    });
+    const items = buildItems(target);
     if (items.length === 0 || api === undefined) return;
     const clicked = await api.contextMenu.show(items, position, source);
     if (clicked === null) return;
@@ -214,13 +232,7 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
   };
 
   return {
-    buildItems: (target: FileContextMenuTarget) =>
-      buildFileContextMenuItems({
-        hasAbsolutePath: resolveFileContextMenuAbsolutePath(target) !== null,
-        capabilities,
-        editorIcons,
-        resolve,
-      }),
+    buildItems,
     capabilities,
     activate,
     show,

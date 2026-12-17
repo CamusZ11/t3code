@@ -9,11 +9,12 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { ContextMenuSource, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { memo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { FolderIcon } from "lucide-react";
 
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../../contextMenuSource";
 import { readLocalApi } from "../../localApi";
+import { openInObsidian, openInObsidianLabel } from "../../openInObsidian";
 import { cn } from "../../lib/utils";
 import { shouldOpenMarkdownFileLinkInEditor } from "../../markdown-links";
 import type { markdownFileCopyPaths } from "../../markdownFileHostPath";
@@ -55,6 +56,7 @@ interface MarkdownFileLinkProps {
   resolveDragPath: () => Promise<string>;
   resolveCopyPaths: () => Promise<ReturnType<typeof markdownFileCopyPaths>>;
   openInEditorMenuLabel: string;
+  canOpenInObsidian: boolean;
   onOpenInBrowser?: (() => Promise<AtomCommandResult<unknown, unknown>>) | undefined;
   onOpenMedia?: (() => void) | undefined;
   onReveal?: (() => Promise<AtomCommandResult<unknown, unknown>>) | undefined;
@@ -84,6 +86,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   onOpenInPanel,
   resolveOpenInDiff,
   openInEditorMenuLabel,
+  canOpenInObsidian,
   onOpenInBrowser,
   onOpenMedia,
   onReveal,
@@ -94,6 +97,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   children,
 }: MarkdownFileLinkProps) {
   const gt = useGT();
+  const resolve = useMessages();
   const nativeDrag = useNativeFileDrag(environmentId, resolveDragPath);
   const isDirectory = useFileMetadata(environmentId, iconPath)?.kind === "directory";
   const handleOpenInEditor = () => {
@@ -262,11 +266,15 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     try {
       const copyItems = markdownFileCopyMenuItems({ targetPath, workspaceRelativePath });
       const openInDiff = resolveOpenInDiff?.() ?? null;
+      const showObsidian = canOpenInObsidian && !isDirectory;
       const clicked = await api.contextMenu.show(
         [
           ...(onOpenMedia ? ([{ id: "preview-media", label: gt`Preview media` }] as const) : []),
           ...(openInDiff ? ([{ id: "open-in-diff", label: gt`Open diff` }] as const) : []),
           ...(onOpen ? ([{ id: "open", label: openInEditorMenuLabel }] as const) : []),
+          ...(showObsidian
+            ? ([{ id: "open-in-obsidian", label: resolve(openInObsidianLabel) }] as const)
+            : []),
           ...(onOpenInBrowser
             ? ([{ id: "open-in-browser", label: gt`Open in integrated browser` }] as const)
             : []),
@@ -296,6 +304,10 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       }
       if (clicked === "open-in-browser") {
         handleOpenInBrowser();
+        return;
+      }
+      if (clicked === "open-in-obsidian" && showObsidian) {
+        await openInObsidian(resolveDragPath);
         return;
       }
       if (clicked === "reveal") {
@@ -479,6 +491,7 @@ function areMarkdownFileLinkPropsEqual(
     previous.onOpenInPanel === next.onOpenInPanel &&
     previous.resolveOpenInDiff === next.resolveOpenInDiff &&
     previous.openInEditorMenuLabel === next.openInEditorMenuLabel &&
+    previous.canOpenInObsidian === next.canOpenInObsidian &&
     previous.onOpenInBrowser === next.onOpenInBrowser &&
     previous.onOpenMedia === next.onOpenMedia &&
     previous.onReveal === next.onReveal &&

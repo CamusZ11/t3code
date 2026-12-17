@@ -2,11 +2,9 @@ import type { InfraCredentialsBridge, InfraList, InfraResult } from "@t3tools/co
 import { expect, it, vi } from "vite-plus/test";
 import { page, utils } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
-import { requestConfirmDialog } from "~/confirmDialog";
+import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { CredentialsPage } from "./CredentialsPage";
 import "../../index.css";
-
-vi.mock("~/confirmDialog", () => ({ requestConfirmDialog: vi.fn() }));
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const ok = <T,>(value: T) => ({ ok: true as const, value });
@@ -149,14 +147,21 @@ it("fails closed on unreadable data without rendering errors from the bridge", a
 
 it("creates from a blank editor and blocks navigation until the draft is saved", async () => {
   const bridge = setup();
-  await using screen = await render(<CredentialsPage bridge={bridge} />);
+  await using screen = await render(
+    <>
+      <CredentialsPage bridge={bridge} />
+      <ConfirmDialogHost />
+    </>,
+  );
   await button("Add credential").click();
   await expect.element(button("Save")).toBeDisabled();
   await screen.getByLabelText("Resource name · 3", { exact: true }).fill("Third");
   await screen.getByLabelText("Password · 3", { exact: true }).fill("ephemeral");
-  vi.mocked(requestConfirmDialog).mockResolvedValue(false);
   void screen.router?.navigate({ href: "/skills" });
-  await vi.waitFor(() => expect(requestConfirmDialog).toHaveBeenCalled());
+  const dialog = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
+  await expect.element(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
   expect(screen.router?.state.location.pathname).toBe("/");
   await button("Save").click();
   expect(bridge.save).toHaveBeenCalledWith({
@@ -212,7 +217,7 @@ it("numbers unnamed rows before filtering and saves multiline private fields", a
     }),
   );
   await using screen = await render(<CredentialsPage bridge={bridge} />);
-  await screen.getByRole("button", { name: /Feishu apps/ }).click();
+  await screen.getByRole("button", { name: /Applications/ }).click();
   await button("Search credentials").click();
   await screen.getByRole("searchbox").fill("personal");
   await expect.element(screen.getByLabelText("App type · 2", { exact: true })).toBeVisible();

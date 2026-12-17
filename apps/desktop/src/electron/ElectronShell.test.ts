@@ -61,6 +61,28 @@ describe("ElectronShell", () => {
     }).pipe(Effect.provide(ElectronShell.layer)),
   );
 
+  it.effect("only opens Obsidian deep links for local Markdown notes", () =>
+    Effect.gen(function* () {
+      openExternalMock.mockResolvedValue(undefined);
+      const noteUrl =
+        "obsidian://open?path=%2FUsers%2Fme%2Fvault%2F%E7%AC%94%E8%AE%B0%20%26%20plan.md";
+      const electronShell = yield* ElectronShell.ElectronShell;
+      const attempts = [
+        noteUrl,
+        "obsidian://new?path=%2Fvault%2Fnote.md",
+        "obsidian://open?vault=Personal&file=note.md",
+        "obsidian://open?path=relative.md",
+        "obsidian://open?path=%2Fvault%2Fnote.txt",
+        "obsidian://open?path=%5C%5Cserver%5Cvault%5Cnote.md",
+        "obsidian://open?path=%2Fvault%2Fnote.md&x-success=https%3A%2F%2Fexample.com",
+      ];
+      const results = yield* Effect.forEach(attempts, (url) => electronShell.openExternal(url));
+
+      assert.deepEqual(results, [true, false, false, false, false, false, false]);
+      assert.deepEqual(openExternalMock.mock.calls, [[noteUrl]]);
+    }).pipe(Effect.provide(ElectronShell.layer)),
+  );
+
   it.effect("does not open editor URLs that are not absolute local file links", () =>
     Effect.gen(function* () {
       openExternalMock.mockResolvedValue(undefined);

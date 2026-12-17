@@ -1,11 +1,12 @@
 export const INFRA_CREDENTIAL_FIELDS = {
   server: ["name", "serverType", "address", "system", "loginUser", "password"],
-  feishuApp: ["appType", "account", "appId", "appSecret", "recordedOn", "source"],
+  feishuApp: ["appType", "name", "account", "appId", "appSecret", "recordedOn", "source"],
   model: ["name", "endpoint", "apiKey", "sharedKey", "purpose", "credentialLocation"],
   bankAccount: ["bankName", "account", "password"],
   domain: ["domainName", "registrant", "registrar", "registeredOn", "expiresOn"],
   businessEntity: ["name", "registrationCode", "entityType", "establishedOn", "licensedScope"],
   filing: ["filingName", "filingDetails", "filingDate"],
+  recoveryCode: ["name", "account", "recoveryCodes", "recordedOn"],
   sourceDocument: ["path"],
 } as const;
 export const INFRA_PUBLIC_FIELDS = [

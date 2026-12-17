@@ -3,12 +3,13 @@ import type { INFRA_CREDENTIAL_FIELDS, InfraCategory } from "@t3tools/contracts"
 
 export const categories = {
   server: msg("Servers"),
-  feishuApp: msg("Feishu apps"),
+  feishuApp: msg("Applications"),
   model: msg("Models"),
   bankAccount: msg("Bank accounts"),
   domain: msg("Domains"),
   businessEntity: msg("Business entities"),
   filing: msg("Filings"),
+  recoveryCode: msg("Recovery codes"),
   sourceDocument: msg("Source documents"),
 } satisfies Record<InfraCategory, string>;
 
@@ -45,5 +46,23 @@ export const fields = {
   filingName: msg("Filing name"),
   filingDetails: msg("Filing details"),
   filingDate: msg("Filing date"),
+  recoveryCodes: msg("Recovery codes"),
   path: msg("Path"),
 } satisfies Record<CredentialField, string>;
+
+export const appTypes = {
+  business: msg("Business"),
+  personal: msg("Personal"),
+  wechat: msg("WeChat"),
+};
+
+export function getCredentialAppType(row: {
+  label: string;
+  publicFields?: Record<string, string>;
+}) {
+  return row.publicFields?.appType ?? (Object.hasOwn(appTypes, row.label) ? row.label : "");
+}
+
+export function getCredentialAppPlatform(appType: string) {
+  return appType === "wechat" ? msg("WeChat") : msg("Feishu");
+}

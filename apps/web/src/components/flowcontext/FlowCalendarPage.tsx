@@ -199,7 +199,7 @@ function Week({
             aria-label={label}
             disabled={!data || !!draft}
             className={cn(
-              "flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-md border-l-2 px-1.5 text-left text-xs leading-4 hover:brightness-95 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              "flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-md px-1.5 text-left text-xs leading-4 hover:brightness-95 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               colors[todo.category ?? "none"],
               style ? "[container-type:size] absolute min-h-4 justify-start" : "my-0.5 w-full py-1",
               todo.isCompleted && "opacity-60 line-through",

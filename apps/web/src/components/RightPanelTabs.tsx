@@ -31,6 +31,8 @@ import type {
   ResolvedKeybindingsConfig,
   ThreadId,
 } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
@@ -94,6 +96,9 @@ import {
   type ShortcutMatchContext,
 } from "~/keybindings";
 import { readLocalApi } from "~/localApi";
+import { canOpenObsidianPath, openInObsidian, openInObsidianLabel } from "~/openInObsidian";
+import { useRemoteOpenResolution } from "~/remoteOpen";
+import { useEnvironmentScope } from "~/state/session";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
 import { AndroidIcon, AppleIcon } from "~/components/Icons";
@@ -157,6 +162,7 @@ export interface RightPanelTabsProps {
   selectionScope?: string | null;
   surfaces: readonly RightPanelSurface[];
   environmentId: EnvironmentId | null;
+  workspaceRoot?: string | undefined;
   activeSurfaceId: string | null;
   pendingSurfaceIds: ReadonlySet<string>;
   previewSessions: Readonly<Record<string, PreviewSessionSnapshot>>;
@@ -266,6 +272,7 @@ type TabContextMenuAction =
   | "keep-open"
   | "rename"
   | "copy-path"
+  | "open-in-obsidian"
   | "duplicate"
   | "toggle-mute"
   | "close"
@@ -1296,6 +1303,8 @@ function RightPanelTab(
 export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const gt = useGT();
   const messages = useMessages();
+  const remoteOpen = useRemoteOpenResolution(props.environmentId);
+  const canOperateHost = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
   const browserProfiles = useBrowserDefaults().profiles;
@@ -1531,6 +1540,23 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     }
     if (surface.kind === "device" && props.onRenameDevice)
       items.push({ id: "rename", label: gt`Rename` });
+    const obsidianPath =
+      surface.kind === "file" &&
+      surface.attachment === undefined &&
+      surface.folderTrail === undefined &&
+      props.workspaceRoot !== undefined &&
+      canOperateHost &&
+      remoteOpen.isResolved &&
+      remoteOpen.state.mode === "local-exec"
+        ? resolvePathLinkTarget(surface.relativePath, props.workspaceRoot)
+        : null;
+    const canOpenInObsidian =
+      obsidianPath !== null &&
+      !props.pendingSurfaceIds.has(surface.id) &&
+      canOpenObsidianPath(obsidianPath);
+    if (canOpenInObsidian) {
+      items.push({ id: "open-in-obsidian", label: messages(openInObsidianLabel) });
+    }
     if (surface.kind === "file" && surface.attachment === undefined) {
       items.push({ id: "copy-path", label: gt`Copy path` });
     }
@@ -1598,6 +1624,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         if (surface.kind === "file" && surface.attachment === undefined) {
           props.onCopyFilePath(surface.relativePath);
         }
+        break;
+      case "open-in-obsidian":
+        if (canOpenInObsidian) await openInObsidian(obsidianPath);
         break;
       case "duplicate":
         props.onDuplicateBrowser?.(surface);

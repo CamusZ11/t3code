@@ -13,12 +13,13 @@ import { INFRA_CREDENTIALS_CHANNEL } from "../channels.ts";
 
 const labels: Record<string, string> = {
   server: msg("Servers"),
-  feishuApp: msg("Feishu apps"),
+  feishuApp: msg("Applications"),
   model: msg("Models"),
   bankAccount: msg("Bank accounts"),
   domain: msg("Domains"),
   businessEntity: msg("Business entities"),
   filing: msg("Filings"),
+  recoveryCode: msg("Recovery codes"),
   sourceDocument: msg("Source documents"),
   name: msg("Name"),
   serverType: msg("Server type"),
@@ -50,6 +51,7 @@ const labels: Record<string, string> = {
   filingName: msg("Filing name"),
   filingDetails: msg("Filing details"),
   filingDate: msg("Filing date"),
+  recoveryCodes: msg("Recovery codes"),
   path: msg("Path"),
 };
 function promptOptions({

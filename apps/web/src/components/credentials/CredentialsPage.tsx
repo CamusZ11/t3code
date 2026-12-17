@@ -22,7 +22,13 @@ import { useNavigateToMainApp } from "../sidebar/mainAppLocation";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { SidebarInset } from "../ui/sidebar";
-import { categories, fields } from "./credentialLabels";
+import {
+  appTypes,
+  categories,
+  fields,
+  getCredentialAppPlatform,
+  getCredentialAppType,
+} from "./credentialLabels";
 import { CredentialFields, readPatch, type Draft } from "./CredentialFields";
 import { useCredentialReveal, unavailable, type Failure } from "./useCredentialReveal";
 
@@ -166,15 +172,16 @@ export function CredentialsPage({ bridge }: { bridge: InfraCredentialsBridge }) 
   const shown = rows
     .map((row, i): { row: InfraSummary | null; index: number } => ({ row, index: i + 1 }))
     .filter(({ row, index }) => {
+      const appType = row?.category === "feishuApp" ? getCredentialAppType(row) : null;
       const label =
-        row?.category === "feishuApp"
-          ? row.label === "business"
-            ? gt`Business`
-            : row.label === "personal"
-              ? gt`Personal`
-              : ""
-          : row?.label;
-      return `${label} ${index}`.toLowerCase().includes(query?.trim().toLowerCase() ?? "");
+        appType === null
+          ? row?.label
+          : [
+              m(getCredentialAppPlatform(appType)),
+              row?.publicFields?.name,
+              appType === "business" || appType === "personal" ? m(appTypes[appType]) : "",
+            ].join(" ");
+      return `${label ?? ""} ${index}`.toLowerCase().includes(query?.trim().toLowerCase() ?? "");
     });
   if (adding) shown.push({ row: null, index: rows.length + 1 });
   return (

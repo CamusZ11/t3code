@@ -1,9 +1,11 @@
-// @effect-diagnostics nodeBuiltinImport:off - Local SQLite and AES-GCM compatibility with the existing desktop store.
+// oxlint-disable effecttsgo/node-builtin-import -- Creates encrypted SQLite fixtures and exercises filesystem links.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Context from "effect/Context";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { createInfraCredentials, isCredentialPage } from "./InfraCredentials.ts";
 
@@ -245,7 +247,7 @@ it("uses a relocated directory through its old path and rejects a linked key fil
     error: "unavailable",
   });
 
-  if (NodeOS.platform() === "win32") return;
+  if (Context.get(Context.empty(), HostProcess.Platform) === "win32") return;
   const keyFile = NodePath.join(relocated, "actual-key");
   NodeFS.renameSync(keyPath, keyFile);
   NodeFS.symlinkSync(keyFile, keyPath);
@@ -344,6 +346,16 @@ it("exposes only safe labels across all supported categories and rejects malform
     { id: "f", category: "filing", attributes: { filingName: "Filing", filingDetails: secret } },
     { id: "g", category: "sourceDocument", attributes: { path: secret } },
     { id: "h", category: "businessEntity", attributes: { registrationCode: secret } },
+    {
+      id: "i",
+      category: "recoveryCode",
+      attributes: {
+        name: "GitHub",
+        account: secret,
+        recoveryCodes: secret,
+        recordedOn: "2026-11-15",
+      },
+    },
   ]);
   const result = await run({ action: "list" }, trusted, approve);
   expect(result).toMatchObject({
@@ -352,6 +364,7 @@ it("exposes only safe labels across all supported categories and rejects malform
       rows: expect.arrayContaining([
         expect.objectContaining({ category: "feishuApp", label: "business" }),
         expect.objectContaining({ category: "domain", label: "" }),
+        expect.objectContaining({ category: "recoveryCode", label: "GitHub" }),
       ]),
     },
   });

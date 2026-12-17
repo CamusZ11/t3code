@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Local SQLite and AES-GCM compatibility with the existing desktop store.
+// oxlint-disable effecttsgo/node-builtin-import -- Reads the existing desktop store's SQLite database and AES-GCM records.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -31,7 +31,7 @@ const validType = (field: string, value: string) =>
   field === "serverType"
     ? ["local", "cloud"].includes(value)
     : field === "appType"
-      ? ["business", "personal", ""].includes(value)
+      ? ["business", "personal", "wechat", ""].includes(value)
       : true;
 function publicValue(field: string, value: string) {
   if (
@@ -312,8 +312,8 @@ export function createInfraCredentials(
         else {
           if (current.old && Object.hasOwn(updates, current.old[1])) {
             const alias = [...legacy].find(([, v]) => v[0] === category && v[2] === updates[v[1]]);
-            if (!alias) return invalid;
-            current.raw.category = alias[0];
+            if (!alias && category !== "feishuApp") return invalid;
+            current.raw.category = alias?.[0] ?? category;
           }
           Object.assign(current.attrs, updates);
           if (current.raw.attributes !== undefined) {

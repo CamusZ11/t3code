@@ -15,6 +15,7 @@ import {
   parseMarkdownSandboxFileLink,
 } from "@t3tools/shared/markdownLinks";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
+import { canOpenObsidianPath } from "../openInObsidian";
 import { taskListMarkerOffset } from "@t3tools/shared/markdownTaskEdits";
 import { isHostPath, resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { usePullRequestLinking } from "~/hooks/usePullRequestLinking";
@@ -1165,6 +1166,10 @@ function useChatMarkdownState(
             : undefined
         }
         openInEditorMenuLabel={canOpenApp ? gt`Open app` : preferredEditorMenuLabel}
+        canOpenInObsidian={
+          canUseShellActions &&
+          canOpenObsidianPath(resolvePathLinkTarget(fileLinkMeta.filePath, cwd ?? ""))
+        }
         onReveal={
           canUseShellActions && revealInFileManagerLabel !== undefined
             ? async () => revealFileInFileManager((await resolveHostPath()).absolutePath)

@@ -11,12 +11,18 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger } from "../ui/select";
 import { Textarea } from "../ui/textarea";
-import { fields, type CredentialField } from "./credentialLabels";
+import {
+  appTypes,
+  fields,
+  getCredentialAppPlatform,
+  getCredentialAppType,
+  type CredentialField,
+} from "./credentialLabels";
 import { cn } from "~/lib/utils";
 
 const publicFields = new Set<string>(INFRA_PUBLIC_FIELDS);
-const alwaysShowEye = new Set(["password", "appSecret", "apiKey", "sharedKey"]);
-const multiline = new Set(["filingDetails", "licensedScope", "path"]);
+const alwaysShowEye = new Set(["password", "appSecret", "apiKey", "sharedKey", "recoveryCodes"]);
+const multiline = new Set(["filingDetails", "licensedScope", "recoveryCodes", "path"]);
 export type Draft = {
   row: InfraSummary | null;
   changes: Record<string, string>;
@@ -54,23 +60,36 @@ export function CredentialFields(props: Props) {
   const { category, index, draft, change, disabled, hide } = props;
   const row = draft.row;
   const values = row?.publicFields;
+  const appType = draft.changes.appType ?? (row ? getCredentialAppType(row) : "");
+  const appPrefix =
+    category === "feishuApp" && (row || appType) ? m(getCredentialAppPlatform(appType)) : null;
+  const appNamePlaceholder =
+    appType === "business" || appType === "personal" ? m(appTypes[appType]) : undefined;
   return INFRA_CREDENTIAL_FIELDS[category].map((field) => {
     const name = m(fields[field]);
     const label = `${name} · ${index}`;
     const original =
       values?.[field] ??
-      (field === "serverType" && !row
-        ? "cloud"
-        : !values && publicFields.has(field) && field !== "serverType"
-          ? (row?.label ?? "")
-          : "");
+      (category === "feishuApp"
+        ? field === "appType" && row
+          ? getCredentialAppType(row)
+          : ""
+        : field === "serverType" && !row
+          ? "cloud"
+          : !values && publicFields.has(field) && field !== "serverType"
+            ? (row?.label ?? "")
+            : "");
     const masked = !publicFields.has(field) || (!!row?.filledFields.includes(field) && !original);
     const value = draft.changes[field] ?? original;
     const options =
       field === "serverType"
         ? { cloud: gt`Cloud`, local: gt`Local` }
         : field === "appType"
-          ? { business: gt`Business`, personal: gt`Personal` }
+          ? {
+              business: m(appTypes.business),
+              personal: m(appTypes.personal),
+              wechat: m(appTypes.wechat),
+            }
           : null;
     const choices = options ? Object.entries(options) : [];
     function update(next: string) {
@@ -103,15 +122,21 @@ export function CredentialFields(props: Props) {
             </SelectPopup>
           </Select>
         ) : (
-          <Input
-            aria-label={label}
-            disabled={disabled}
-            autoComplete="off"
-            spellCheck={false}
-            value={value}
-            onFocus={hide}
-            onChange={(event) => update(event.target.value)}
-          />
+          <div className="flex min-w-0 items-center gap-1.5">
+            {field === "name" && appPrefix && (
+              <span className="shrink-0 text-xs text-muted-foreground">{appPrefix} ·</span>
+            )}
+            <Input
+              aria-label={label}
+              disabled={disabled}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={field === "name" && appPrefix ? appNamePlaceholder : undefined}
+              value={value}
+              onFocus={hide}
+              onChange={(event) => update(event.target.value)}
+            />
+          </div>
         )}
       </td>
     );
