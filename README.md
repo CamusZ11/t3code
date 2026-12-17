@@ -23,6 +23,36 @@
   </a>
 </p>
 
+## Fork 新增功能
+
+这是基于 [T3 Code](https://github.com/pingdotgg/t3code) 的非官方 Fork。上方的下载和 Web 链接指向上游版本。要使用以下功能，请按[开发指南](./docs/operations/00_development.md#first-checkout)从本仓库运行。
+
+### 项目与 Agent 管理
+
+- 在**跨设备项目中心**用卡片、列表或看板查看项目，按设备、状态和标签筛选
+- 将不同设备上的工作目录关联为一个项目，共用状态、标签和下一步
+- 在项目详情归档或恢复项目，也可直接继续对话
+- 从侧栏打开**项目指令编辑器**，创建或编辑 `AGENTS.md`，并在编辑、源码和预览之间切换
+- 在 **Skill 中心**查看中央技能库和项目技能，按设备、Agent、标签或预设筛选
+- Skill 支持全局共享、为指定 Agent 单独全局部署，以及按项目部署
+- 支持启用、停用和移除项目技能，批量部署前可预览变更
+- 在 Mac 上检查并同步 Windows 的中央技能库
+
+### 聊天与文件
+
+- 用**模型预设**把常用模型和推理强度固定到聊天框，一键切换
+- 用**额度圆环**查看 Codex 的 7 天剩余额度，以及 Antigravity 的 5 小时和 7 天剩余额度
+- **Markdown 编辑**支持直接修改排版后的文档并自动保存，也可切换到源码
+- 打开 Markdown 或 HTML 时，应用内预览面板自动最大化
+- 右键本机 Markdown 文件、聊天链接或预览标签，可在 **Obsidian** 中打开笔记
+
+### 桌面集成
+
+- 在**本地凭据中心**管理服务器、飞书应用和模型密钥等资料，敏感字段默认遮罩，可单独查看或复制
+- 在 **FlowContext 周历**查看、新建和编辑任务，沿用 Mac 上已有的 FlowContext 登录
+- 从侧栏的 **Gemini 快捷入口**直接打开 Gemini 网页
+- 配置 OAuth 后，桌面开发版可通过系统浏览器登录 **T3 Connect** 并配对设备
+
 T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
 
 It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
